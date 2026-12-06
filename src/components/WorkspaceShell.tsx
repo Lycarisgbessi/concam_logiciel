@@ -293,10 +293,14 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
                   }`}
                   style={{ backgroundColor: accent }}
                 />
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${isActive ? '' : 'text-slate-400'}`}
+                <span
+                  className="shrink-0 flex"
                   style={isActive ? { color: accent } : undefined}
-                />
+                >
+                  <Icon
+                    className={`w-4 h-4 ${isActive ? '' : 'text-slate-400'}`}
+                  />
+                </span>
                 <span className="truncate">{item.label}</span>
               </button>
             );
