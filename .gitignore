@@ -11,3 +11,6 @@ drizzle/
 .aistudio/
 
 api/index.js
+
+.vercel
+.env*

@@ -1,0 +1,15 @@
+# Exclusions du déploiement Vercel (l'upload ne doit contenir que le nécessaire)
+# NB : api/index.js doit rester inclus — le pattern `functions` de vercel.json
+# est validé sur les fichiers uploadés, puis régénéré par le buildCommand.
+.aistudio/
+.data/
+.git/
+.github/
+node_modules/
+dist/
+drizzle/
+.env
+.env.*
+!.env.example
+*.log
+nul
