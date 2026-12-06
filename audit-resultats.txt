@@ -1,0 +1,186 @@
+
+━━━ PHASE 0 · Réinitialisation des données ━━━
+✅ [PHASE 0 · Réinitialisation des données] Connexion Directrice (code maître) — HTTP 200
+✅ [PHASE 0 · Réinitialisation des données] Lecture état avant reset
+✅ [PHASE 0 · Réinitialisation des données] resetAllData accepté (Directrice) — Toutes les données opérationnelles ont été effacées — plateforme prête pour votre test.
+✅ [PHASE 0 · Réinitialisation des données] Clients vidés — 0 client(s)
+✅ [PHASE 0 · Réinitialisation des données] Commandes vidées — 0 commande(s)
+✅ [PHASE 0 · Réinitialisation des données] Comptes conservés — 8 comptes
+✅ [PHASE 0 · Réinitialisation des données] Gabarits services conservés — 9 gabarits
+
+━━━ PHASE 1 · Sécurité des comptes / intégration de l'équipe ━━━
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Connexion Administrateur (code maître)
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Mots de passe posés par l'Admin pour 6 profils — 6/6
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Ré-IDEM mot de passe par Admin accepté (droit de gestion)
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Connexion Commercial avec son mot de passe
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Refus mot de passe erroné (401)
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Admin désactive un compte
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Compte désactivé : connexion refusée
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Compte réactivé : connexion OK
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Commercial bloqué sur création de compte (403)
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Connexion profil RH
+
+━━━ PHASE 2 · CRM — portefeuille clients ━━━
+✅ [PHASE 2 · CRM — portefeuille clients] Création fiche client (Commercial) — Fiche client créée et dossier Drive CLIENT_0001_DISTRIBUTION_MODER généré.
+✅ [PHASE 2 · CRM — portefeuille clients] Dossier Drive généré automatiquement — CLIENT_0001_DISTRIBUTION_MODER
+✅ [PHASE 2 · CRM — portefeuille clients] Deuxième fiche créée (détection doublon = côté UI, acceptée ici)
+✅ [PHASE 2 · CRM — portefeuille clients] Fusion doublon sur fiche existante (CRM-06)
+✅ [PHASE 2 · CRM — portefeuille clients] Contact fusionné visible sur la fiche cible
+✅ [PHASE 2 · CRM — portefeuille clients] Relance WhatsApp journalisée
+✅ [PHASE 2 · CRM — portefeuille clients] Statut prospect « Perdu » avec motif
+✅ [PHASE 2 · CRM — portefeuille clients] RBAC : profil RH refusé sur addClient (403)
+
+━━━ PHASE 3 · Commande — Chemin Unique (entrée) ━━━
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Gabarit service retenu : Impression numérique et offset (pôle Pôle impression et production, acompte 50 %)
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Création commande avec remise 10 % — Commande CMD-2026-0001 enregistrée, routée vers Pôle impression et production et dossier Drive créé.
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Numérotation séquentielle CMD-2026-… — CMD-2026-0001
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Statut initial EN VALIDATION, verrou jalons actif
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Jalons instanciés selon le gabarit — J1,J2,J4
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Dossier Drive 10 sous-dossiers simulé (fiche commande archivée)
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Remise > 5 % → validation Directrice en attente — Remise 10 % — CMD-2026-0001 (DMG)
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] Verrou V1 : exécution refusée avant jalons — Verrou actif (Règle V1) : tous les jalons obligatoires doive
+✅ [PHASE 3 · Commande — Chemin Unique (entrée)] RBAC : Exécutant refusé sur launchExecution (403)
+
+━━━ PHASE 4 · Documents OHADA — Devis (J1) & validation remise ━━━
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Génération DEVIS (TVA 18 %, HT exact anti-écart ±1 GNF) — DEV-2026-0001 · TTC 22500000
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Devis routé vers 02_J1_PROPPOSITION/ — 02_J1_PROPPOSITION/DEVIS_DEV-2026-0001_2026-12-06.pdf
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Numérotation DEV-2026-…
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Directrice valide la remise (décision + journalisation)
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] J1 validé automatiquement avec le devis existant
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Remise validée par la Directrice (flag V4)
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Décision enregistrée sur l'approbation
+
+━━━ PHASE 5 · Facturation & encaissement acompte (Comptabilité) ━━━
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] FACTURE émise par la Comptabilité — FAC-2026-0001
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Montant facture = net TTC du devis (cohérence V4) — 22500000
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Facture routée vers 03_J2_FACTURES/
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Jalon J2 validé
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] J3 masqué/non obligatoire pour ce gabarit — étape sautée
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Encaissement acompte 50 % (11250000 GNF) — REC-2026-0001
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Référence transaction auto-générée VIR-date-n° — VIR-20261206-0001
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Reçu REC-2026-… généré et archivé
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] J4 auto-validé par contrôle acompte (règle FIN-02)
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Tous les jalons obligatoires validés
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Statut passé PRÊTE À EXÉCUTER + verrou levé — PRÊTE À EXÉCUTER
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Reçu du paiement archivé comme document type RECU/J4
+
+━━━ PHASE 6 · Exécution en atelier ━━━
+✅ [PHASE 6 · Exécution en atelier] Chef de pôle affecte l'exécutant + deadline interne
+✅ [PHASE 6 · Exécution en atelier] Lancement exécution (jalons complets)
+✅ [PHASE 6 · Exécution en atelier] Statut EN EXÉCUTION
+✅ [PHASE 6 · Exécution en atelier] RLS : l'exécutant voit la commande de son pôle — Campagne d'affichage & brochures institutionnelles 2027
+✅ [PHASE 6 · Exécution en atelier] RLS financière : montants masqués pour l'exécutant (0 GNF) — devis=0
+✅ [PHASE 6 · Exécution en atelier] RLS modules : exécutant sans accès documents/finances
+✅ [PHASE 6 · Exécution en atelier] Checklist d'exécution issue du gabarit — 4 étape(s)
+✅ [PHASE 6 · Exécution en atelier] Toutes étapes confirmées → taux 100 %
+✅ [PHASE 6 · Exécution en atelier] 100 % → statut À CONFIRMER (contrôle qualité) — À CONFIRMER
+✅ [PHASE 6 · Exécution en atelier] Audit : confirmations d'étapes tracées avec auteur/role
+
+━━━ PHASE 7 · Dépenses projet — demande, validation, dispatching ━━━
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Chef de pôle demande une dépense projet — Demande de dépense enregistrée et envoyée en validation.
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Dépense en attente → validation (statut Demandée, auto-approb réservée à la Directrice)
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Approbation dépense dans le puits Direction
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Comptabilité valide la dépense (1er niveau)
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Directrice approuve la dépense (via décision)
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Dépense Approuvée Directrice
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Dépense imputée automatiquement au projet (depensesEngagees) — 6200000 GNF
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Ventilation partielle d'une dépense agence vers le projet (dispatching) — 300 000 GNF sur projet
+✅ [PHASE 7 · Dépenses projet — demande, validation, dispatching] Imputation dispatching reflétée sur la commande — 6500000 GNF
+
+━━━ PHASE 8 · Stocks & inventaires ━━━
+✅ [PHASE 8 · Stocks & inventaires] Article stock créé par le Chef de pôle — PAP-COUCHE-250
+✅ [PHASE 8 · Stocks & inventaires] Exécutant enregistre une sortie stock imputée à la commande
+✅ [PHASE 8 · Stocks & inventaires] Refus sortie supérieure au stock disponible (STK-01) — Stock insuffisant pour Papier couché 250g A3+ (ram
+✅ [PHASE 8 · Stocks & inventaires] Coût matière alimenté par la sortie (12 × 185 000) — 2220000 GNF
+✅ [PHASE 8 · Stocks & inventaires] Feuille d'inventaire hebdomadaire générée — INV-2026-1207
+✅ [PHASE 8 · Stocks & inventaires] STK-03 : écart sans motif refusé — Règle STK-03 : motif obligatoire pour l'écart sur Papier cou
+✅ [PHASE 8 · Stocks & inventaires] Comptage soumis avec écart motivé
+✅ [PHASE 8 · Stocks & inventaires] Validation inventaire par la Comptabilité + ajustement auto
+❌ [PHASE 8 · Stocks & inventaires] Stock article ajusté à la quantité physique (28)
+✅ [PHASE 8 · Stocks & inventaires] Mouvement type Ajustement créé
+
+━━━ PHASE 9 · Livraison & clôture (Chemin Unique fin) ━━━
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Contrôle qualité validé → LIVRÉE
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Statut LIVRÉE, phase 9
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Solde encaissé (11250000 GNF, Orange Money) — REC-2026-0002
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Factures de la commande passées PAYÉ après soldage
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Bon de livraison généré par l'Assistante — BL-2026-0001
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] BL routé vers 10_LIVRAISON_CLOTURE/ — 10_LIVRAISON_CLOTURE/BON_LIVRAISON_BL-2026-0001_2026-12-06.pdf
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Complétude clôture : solde 100 % encaissé — 22500000/22500000
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Clôture avec enquête de satisfaction (CMD-06)
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Suivi post-clôture consigné
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Commande CLÔTURÉE avec enquête enregistrée
+⚠️  ANOMALIE: INTÉGRITÉ : closeOrder clôture via API une commande VIERGE (aucun jalon, 0 encaissé) — la complétude n'est contrôlée que dans l'UI, pas côté serveur.
+
+━━━ PHASE 10 · Dérogation V2, révision V5, annulation/perte ━━━
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V1 sur 2e commande : exécution refusée (jalons vides)
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V2 : dérogation accordée par la Directrice uniquement
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] RBAC : Chef de pôle refusé sur dérogation (403)
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Dérogation active : statut EN EXÉCUTION + motif consigné — Urgence éditoriale — numéro spécial 60 a
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Modification montant appliquée (Comptabilité autorisée)
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V5 : montant mis à jour (4 500 000)
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V5 : statut revenu EN VALIDATION + verrou jalons réarmé
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V5 : J1 reste VALIDE (seuls J2/J4 sont réinitialisables)
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Annulation avec motif de sortie anticipée
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Perte avec motif journalisée
+⚠️  ANOMALIE: SÉCURITÉ : recordEncaissement accepte un montant NÉGATIF via API et même sur une commande PERDUE (aucune validation serveur du montant > 0 ni du statut).
+
+━━━ PHASE 11 · RH — personnel, contrats, missions prestataires ━━━
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Embauche enregistrée par le RH (dossier Drive EMPLOYE_…) — EMPLOYE_0001_BANGOURA_A_SSA
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Génération de contrat (CDD → CDI) archivée au dossier
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Échéance CDI levée + pièce ajoutée
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Pointage présence (Mission)
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] RLS RH : salaires invisibles hors Direction/RH/Compta (employés) — 0 visible(s) pour commercial
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Mission prestataire créée par le Chef de pôle
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] RH-04 : paiement d'une mission non validée REFUSÉ — Règle RH-04 : impossible de payer un prestataire a
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Validation Directrice → mission VALIDÉE
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Paiement mission après validation (Comptabilité)
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Paie mensuelle versée par la Directrice (masse salariale) — Masse salariale 12/2026 enregistrée (4 800 000 GNF).
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Dépense de paie enregistrée et PAYÉE — 4800000 GNF
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Anti-double paie : second versement du mois refusé — La masse salariale de la période 12/2026 a déjà ét
+✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Charge récurrente créée puis réglée (850 000 GNF)
+
+━━━ PHASE 12 · Assistante — agenda, courrier, tâches, réservations ━━━
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Rendez-vous client ajouté à l'agenda partagé
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Courrier entrant enregistré avec scan
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Courrier basculé « Traité »
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Tâche déléguée haute priorité créée
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Exécutant met à jour sa tâche
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Réservation salle acceptée
+✅ [PHASE 12 · Assistante — agenda, courrier, tâches, réservations] Conflit de créneau REFUSÉ (doublon détecté) — Créneau déjà réservé pour Salle de réunion Kaloum le 12/02/2
+
+━━━ PHASE 13 · Administration, journal d'audit, notifications ━━━
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Ajout d'une famille de services sans développeur (extensibilité) — SRV-10
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Bascule MFA d'un compte (paramétrage)
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Journal d'audit alimenté (append-only) — 65 entrées
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Couverture d'audit des 9 actions clés — toutes présentes
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Traçabilité « phrase naturelle » qui fait quoi/comment — Le 06/12/2026, Fatou Bangoura (Comptabilité) a enregistré un encaissem
+⚠️  ANOMALIE: INERTIE : le centre de notifications n'est JAMAIS alimenté par les actions (aucune notification générée automatiquement ; uniquement marquage de lecture).
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Marquage global des notifications lu (ne casse rien)
+✅ [PHASE 13 · Administration, journal d'audit, notifications] RBAC : journal d'audit refusé au profil RH (403)
+⚠️  ANOMALIE: INERTIE : la corbeille n'est alimentée par aucune action (aucune suppression réelle d'objet ; restoreTrashItem est un no-op).
+
+━━━ PHASE 14 · Cohérence financière finale ━━━
+✅ [PHASE 14 · Cohérence financière finale] Reste à encaisser = 0 GNF (commande soldée) — 0
+✅ [PHASE 14 · Cohérence financière finale] Coût total projet cohérent (dépenses 6,5 M + mission 3,8 M + matière 2,22 M) — 12520000 vs attendu 12520000
+✅ [PHASE 14 · Cohérence financière finale] Marge brute cohérente (net 22,5 M − coûts) — 9980000 GNF (taux 44 %)
+✅ [PHASE 14 · Cohérence financière finale] Marge positive et plausible pour l'agence — 44 %
+✅ [PHASE 14 · Cohérence financière finale] Somme des encaissements = montant encaissé de la commande — 22500000
+✅ [PHASE 14 · Cohérence financière finale] Trésorerie : encaissements ≥ dépenses engagées (santé)
+✅ [PHASE 14 · Cohérence financière finale] Archivage Drive : ≥ 4 sous-dossiers normalisés utilisés — 01_FICHE_COMMANDE · 02_J1_PROPPOSITION · 03_J2_FACTURES · 05_J4_PAIEMENTS · 10_LIVRAISON_CLOTURE
+❌ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 2/1/1
+
+════════════════════════════════════════════
+BILAN : 135 PASS / 2 FAIL — 137 contrôles
+
+Échecs :
+  ❌ [PHASE 8 · Stocks & inventaires] Stock article ajusté à la quantité physique (28)
+  ❌ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 2/1/1
+
+ANOMALIES DÉTECTÉES :
+  ⚠️  1. INTÉGRITÉ : closeOrder clôture via API une commande VIERGE (aucun jalon, 0 encaissé) — la complétude n'est contrôlée que dans l'UI, pas côté serveur.
+  ⚠️  2. SÉCURITÉ : recordEncaissement accepte un montant NÉGATIF via API et même sur une commande PERDUE (aucune validation serveur du montant > 0 ni du statut).
+  ⚠️  3. INERTIE : le centre de notifications n'est JAMAIS alimenté par les actions (aucune notification générée automatiquement ; uniquement marquage de lecture).
+  ⚠️  4. INERTIE : la corbeille n'est alimentée par aucune action (aucune suppression réelle d'objet ; restoreTrashItem est un no-op).
+
+Audit terminé.
