@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix CONCAM Gestion — Logiciel de gestion intégré",
+  "description": "Plateforme de gestion intégrée 360° de l\u0027agence CONCAM SARL (Conakry, Guinée) : CRM, Chemin Unique des commandes, jalons de validation, documents OHADA, comptabilité opérationnelle, stocks, RH et Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

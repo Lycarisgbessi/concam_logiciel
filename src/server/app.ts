@@ -1,0 +1,415 @@
+import express from 'express';
+import {
+  createAuthMiddleware,
+  hashPassword,
+  safeCompareSecret,
+  signSessionToken,
+  verifyPassword,
+  type AuthenticatedRequest,
+} from './auth.ts';
+import { storage } from './storage.ts';
+import { isDatabaseConfigured } from '../db/index.ts';
+import {
+  filterStateForUser,
+  isActionAllowedForRole,
+  type AppActionName,
+} from '../utils/stateEngine.ts';
+import type { PoleId, UserRole } from '../types/concam.ts';
+
+const VALID_ACTIONS = new Set<string>([
+  'purgeDriveDrafts',
+  'toggleUserStatus',
+  'toggleUserMfa',
+  'addClient',
+  'mergeClientDuplicate',
+  'updateProspectStatus',
+  'logClientRelance',
+  'createOrder',
+  'assignOrderExecution',
+  'validateJalon',
+  'launchExecution',
+  'grantDerogation',
+  'toggleExecutionStep',
+  'addExecutionStep',
+  'confirmQualityAndDelivery',
+  'addRevisionToOrder',
+  'updateOrderAmountWithV5',
+  'closeOrder',
+  'cancelOrLoseOrder',
+  'addPostClosureFollowup',
+  'uploadDrivePiece',
+  'handleApprovalDecision',
+  'recordEncaissement',
+  'createDepense',
+  'approveDepense',
+  'dispatchDepenseToProjects',
+  'payMonthlyPayroll',
+  'payRecurringCharge',
+  'addRecurringCharge',
+  'loadDefaultRecurringPresets',
+  'createCommercialDoc',
+  'updateDocumentStatus',
+  'relanceDocument',
+  'addStockArticle',
+  'recordStockMovement',
+  'generateInventorySession',
+  'submitInventoryCount',
+  'validateInventorySession',
+  'addEmployee',
+  'addProvider',
+  'createProviderMission',
+  'advanceMissionStatus',
+  'updateEmployeePresence',
+  'generateEmployeeContract',
+  'addDelegatedTask',
+  'updateTaskStatus',
+  'addAgendaEvent',
+  'addMailRecord',
+  'toggleMailStatus',
+  'addReservation',
+  'addServiceFamily',
+  'restoreTrashItem',
+  'markAllNotificationsRead',
+  'markNotificationRead',
+  'resetAllData',
+]);
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  directrice: 'Directrice',
+  administrateur: 'Administrateur',
+  assistante: 'Assistante de direction',
+  commercial: 'Commercial',
+  chef_pole: 'Chef de pôle exécutant',
+  executant: 'Exécutant',
+  comptabilite: 'Comptabilité',
+  rh: 'Ressources humaines',
+};
+
+export function createApiRouter() {
+  const router = express.Router();
+  const requireAuth = createAuthMiddleware(() => storage.getUsers());
+
+  router.get('/health', (_req, res) => {
+    res.json({
+      ok: true,
+      mode: isDatabaseConfigured() ? 'postgresql' : 'local',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  router.get('/auth/status', async (_req, res) => {
+    try {
+      const status = await storage.getAuthStatus();
+      const initialized = status.hasAnyPasswordHash || status.envPasscodeActive;
+      res.json({
+        initialized,
+        envPasscodeActive: status.envPasscodeActive,
+        agencyName: 'CONCAM SARL',
+        suggestedAdminEmail: !initialized ? 'direction@concam.gn' : undefined,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur serveur' });
+    }
+  });
+
+  router.post('/auth/bootstrap', async (req, res) => {
+    try {
+      const envPasscode = process.env.CONCAM_ADMIN_PASSCODE?.trim();
+      if (envPasscode) {
+        res.status(409).json({
+          error: 'Un code d\'accès maître serveur est déjà configuré. Utilisez la connexion.',
+        });
+        return;
+      }
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!email || !password || password.length < 8) {
+        res.status(400).json({
+          error: 'Veuillez saisir un email valide et un mot de passe d\'au moins 8 caractères.',
+        });
+        return;
+      }
+
+      const hash = hashPassword(password);
+      const claim = await storage.claimBootstrapPassword(email, hash);
+      if (!claim.ok || !claim.user) {
+        res.status(claim.status || 400).json({ error: claim.error || 'Configuration refusée.' });
+        return;
+      }
+
+      const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'Navigateur Web';
+      await storage.recordLogin(claim.user.id, ua.includes('Mobile') ? 'Mobile · Navigateur' : 'Poste Web');
+      const token = signSessionToken({ userId: claim.user.id, role: claim.user.role });
+      res.json({
+        token,
+        user: claim.user,
+        effectiveUser: claim.user,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur lors de l\'activation.' });
+    }
+  });
+
+  router.post('/auth/login', async (req, res) => {
+    try {
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!email || !password) {
+        res.status(400).json({ error: 'Email et mot de passe requis.' });
+        return;
+      }
+
+      const userRecord = await storage.getUserWithHashByEmail(email);
+      if (!userRecord || !userRecord.actif) {
+        res.status(401).json({ error: 'Identifiants invalides ou compte désactivé.' });
+        return;
+      }
+
+      const envPasscode = process.env.CONCAM_ADMIN_PASSCODE?.trim();
+      const matchesEnvPasscode =
+        Boolean(envPasscode) &&
+        (userRecord.role === 'directrice' || userRecord.role === 'administrateur') &&
+        safeCompareSecret(password, envPasscode!);
+
+      const matchesPasswordHash = verifyPassword(password, userRecord.passwordHash);
+
+      if (!matchesEnvPasscode && !matchesPasswordHash) {
+        res.status(401).json({ error: 'Identifiants incorrects.' });
+        return;
+      }
+
+      const { passwordHash: _ignored, ...safeUser } = userRecord;
+      const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'Navigateur Web';
+      await storage.recordLogin(safeUser.id, ua.includes('Mobile') ? 'Mobile · Navigateur' : 'Poste Web');
+
+      const token = signSessionToken({ userId: safeUser.id, role: safeUser.role });
+      res.json({
+        token,
+        user: safeUser,
+        effectiveUser: safeUser,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur d\'authentification.' });
+    }
+  });
+
+  router.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
+    res.json({
+      user: req.authUser,
+      effectiveUser: req.effectiveUser,
+    });
+  });
+
+  router.post('/auth/impersonate', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    if (authUser.role !== 'directrice' && authUser.role !== 'administrateur') {
+      res.status(403).json({ error: 'Seule la Direction ou l\'Administrateur peut prévisualiser un autre profil RBAC.' });
+      return;
+    }
+    const targetRole = req.body?.role as UserRole | undefined;
+    if (!targetRole || !(targetRole in ROLE_LABELS)) {
+      res.status(400).json({ error: 'Rôle cible invalide.' });
+      return;
+    }
+    try {
+      const snapshot = await storage.loadSnapshot();
+      const targetUser = snapshot.users.find((u) => u.role === targetRole);
+      if (!targetUser) {
+        res.status(404).json({ error: 'Aucun compte associé à ce profil.' });
+        return;
+      }
+      const token = signSessionToken({
+        userId: authUser.id,
+        role: authUser.role,
+        effectiveRole: targetRole === authUser.role ? undefined : targetRole,
+      });
+      res.json({
+        token,
+        user: authUser,
+        effectiveUser: targetUser,
+        state: filterStateForUser(snapshot, targetUser),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur lors du changement de profil.' });
+    }
+  });
+
+  router.post('/auth/users', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    if (authUser.role !== 'directrice' && authUser.role !== 'administrateur') {
+      res.status(403).json({ error: 'Droits Direction ou Administrateur requis.' });
+      return;
+    }
+    const nom = typeof req.body?.nom === 'string' ? req.body.nom.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const role = req.body?.role as UserRole | undefined;
+    const pole = (typeof req.body?.pole === 'string' && req.body.pole ? req.body.pole : undefined) as PoleId | undefined;
+    const poleLabel = typeof req.body?.poleLabel === 'string' && req.body.poleLabel ? req.body.poleLabel : undefined;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!nom || !email || !role || !(role in ROLE_LABELS) || password.length < 8) {
+      res.status(400).json({
+        error: 'Nom, email, rôle valide et mot de passe (min 8 caractères) obligatoires.',
+      });
+      return;
+    }
+    try {
+      const created = await storage.createUserAccount({
+        nom,
+        email,
+        role,
+        roleLabel: ROLE_LABELS[role],
+        pole,
+        poleLabel,
+        passwordHash: hashPassword(password),
+        actor: req.effectiveUser || authUser,
+      });
+      if (!created.ok) {
+        res.status(409).json({ error: created.error });
+        return;
+      }
+      const snapshot = await storage.loadSnapshot();
+      res.status(201).json({
+        user: created.user,
+        state: filterStateForUser(snapshot, req.effectiveUser || authUser),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur de création utilisateur.' });
+    }
+  });
+
+  router.post('/auth/users/:userId/password', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    const targetId = String(req.params.userId || '');
+    const isAdmin = authUser.role === 'directrice' || authUser.role === 'administrateur';
+    if (!isAdmin && authUser.id !== targetId) {
+      res.status(403).json({ error: 'Vous ne pouvez modifier que votre propre mot de passe.' });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) {
+      res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
+      return;
+    }
+    try {
+      const ok = await storage.setUserPassword(targetId, hashPassword(password));
+      if (!ok) {
+        res.status(404).json({ error: 'Utilisateur introuvable.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur lors du changement de mot de passe.' });
+    }
+  });
+
+  router.get('/state', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const snapshot = await storage.loadSnapshot();
+      const effective = req.effectiveUser!;
+      res.json({
+        user: req.authUser,
+        effectiveUser: effective,
+        state: filterStateForUser(snapshot, effective),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur de chargement de l\'espace de travail.' });
+    }
+  });
+
+  // RESTful module read routes (server-side RLS enforced)
+  router.get('/clients', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const scoped = filterStateForUser(await storage.loadSnapshot(), req.effectiveUser!);
+      res.json(scoped.clients);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur serveur' });
+    }
+  });
+
+  router.get('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const scoped = filterStateForUser(await storage.loadSnapshot(), req.effectiveUser!);
+      res.json(scoped.orders);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur serveur' });
+    }
+  });
+
+  router.get('/finances', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const role = req.effectiveUser!.role;
+    if (role !== 'directrice' && role !== 'comptabilite') {
+      res.status(403).json({ error: 'Accès financier réservé à la Directrice et à la Comptabilité.' });
+      return;
+    }
+    try {
+      const scoped = filterStateForUser(await storage.loadSnapshot(), req.effectiveUser!);
+      res.json({
+        encaissements: scoped.encaissements,
+        depenses: scoped.depenses,
+        recurringCharges: scoped.recurringCharges,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur serveur' });
+    }
+  });
+
+  router.get('/audit', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const role = req.effectiveUser!.role;
+    if (role !== 'directrice' && role !== 'administrateur') {
+      res.status(403).json({ error: 'Accès au journal d\'audit réservé à la Direction et à l\'Administrateur.' });
+      return;
+    }
+    try {
+      const scoped = filterStateForUser(await storage.loadSnapshot(), req.effectiveUser!);
+      res.json(scoped.auditLog);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur serveur' });
+    }
+  });
+
+  router.post('/actions/:action', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const actionName = String(req.params.action || '');
+    if (!VALID_ACTIONS.has(actionName)) {
+      res.status(404).json({ error: `Action inconnue : ${actionName}` });
+      return;
+    }
+    const action = actionName as AppActionName;
+    const effective = req.effectiveUser!;
+    if (!isActionAllowedForRole(effective.role, action)) {
+      res.status(403).json({
+        error: `Accès refusé pour le profil ${effective.roleLabel} sur l'action ${action}.`,
+      });
+      return;
+    }
+
+    try {
+      const outcome = await storage.runAction(effective, action, req.body || {});
+      if (outcome.rejected) {
+        res.status(403).json({
+          error: outcome.errorMessage || 'Action refusée.',
+          state: filterStateForUser(outcome.snapshot, effective),
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        result: outcome.result,
+        toast: outcome.toast,
+        state: filterStateForUser(outcome.snapshot, effective),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur lors de la synchronisation serveur.' });
+    }
+  });
+
+  return router;
+}
+
+export function createExpressApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '5mb' }));
+  app.use('/api', createApiRouter());
+  return app;
+}

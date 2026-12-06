@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+/*
+ * Palette officielle CONCAM SARL — extraite des supports de marque
+ * (logo, bannière « Pour une communication bien orchestrée », poster Marquage & Impression).
+ * Chaque module reprend une couleur d'accent issue des barres de services du poster.
+ */
+@theme {
+  /* Rouge du logo (#931916) et rouge d'action du poster (#A10001) */
+  --color-concam-red: #931916;
+  --color-concam-red-deep: #6f100e;
+  --color-concam-red-soft: #fbe9e7;
+  /* Corail du mot « CONCAM » sur la bannière officielle */
+  --color-concam-coral: #ff4951;
+  /* Marine de la bannière (#01395E) et ses nuances */
+  --color-concam-navy: #033a5f;
+  --color-concam-navy-deep: #022c4c;
+  --color-concam-navy-ink: #01203c;
+  /* Bleus des triangles de l'ampoule */
+  --color-concam-sky: #1995eb;
+  --color-concam-royal: #1c88e0;
+  --color-concam-steel: #4895c1;
+  /* Oranges de l'ampoule et du poster */
+  --color-concam-orange: #e76600;
+  --color-concam-amber: #fa8003;
+  /* Vert & violet des barres de services */
+  --color-concam-green: #0e9553;
+  --color-concam-purple: #7a1096;
+  /* Crème des mosaïques géométriques */
+  --color-concam-cream: #f7f1e1;
+
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    --concam-navy: #033a5f;
+    --concam-navy-deep: #022c4c;
+    --concam-red: #931916;
+    --concam-gold: #fa8003; /* remplacé par l'orange de marque */
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f3f5f9;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ===== Habillage de marque CONCAM ===== */
+
+/* Fond marin dégradé (sidebar, écran de connexion, chargement) */
+.concam-navy-gradient {
+  background-image: linear-gradient(165deg, #054a78 0%, #033a5f 42%, #022341 100%);
+}
+
+/* Fond rouge dégradé (actions primaires, en-têtes forts) */
+.concam-red-gradient {
+  background-image: linear-gradient(135deg, #a3161b 0%, #931916 55%, #6f100e 100%);
+}
+
+/* Bande multicolore officielle (barres de services du poster Marquage & Impression) */
+.concam-brand-bar {
+  background-image: linear-gradient(
+    90deg,
+    #0e9553 0%,
+    #1c88e0 18%,
+    #1995eb 34%,
+    #7a1096 50%,
+    #931916 66%,
+    #e76600 82%,
+    #ff4951 100%
+  );
+}
+
+/* Carte blanche bordée avec ombre douce de marque */
+.concam-card {
+  background-color: #ffffff;
+  border: 1px solid rgb(3 58 95 / 0.1);
+  border-radius: 0.9rem;
+  box-shadow: 0 1px 2px rgb(2 44 76 / 0.05), 0 8px 24px -12px rgb(2 44 76 / 0.18);
+}
+
+/* Anneau de focus unifié aux couleurs CONCAM */
+.concam-focus:focus {
+  outline: none;
+  border-color: #1995eb;
+  box-shadow: 0 0 0 3px rgb(25 149 235 / 0.22);
+}
+
+/* ===== Scrollbars discrètes pour les tableaux denses ===== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(3 58 95 / 0.32);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(147 25 22 / 0.55);
+}
+
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+}
