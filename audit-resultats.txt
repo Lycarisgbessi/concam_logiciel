@@ -15,7 +15,7 @@
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Connexion Commercial avec son mot de passe
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Refus mot de passe erroné (401)
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Admin désactive un compte
-✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Compte désactivé : connexion refusée
+✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Compte désactivé : connexion refusée — Identifiants invalides ou compte désactivé.
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Compte réactivé : connexion OK
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Commercial bloqué sur création de compte (403)
 ✅ [PHASE 1 · Sécurité des comptes / intégration de l'équipe] Connexion profil RH
@@ -43,7 +43,7 @@
 
 ━━━ PHASE 4 · Documents OHADA — Devis (J1) & validation remise ━━━
 ✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Génération DEVIS (TVA 18 %, HT exact anti-écart ±1 GNF) — DEV-2026-0001 · TTC 22500000
-✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Devis routé vers 02_J1_PROPPOSITION/ — 02_J1_PROPPOSITION/DEVIS_DEV-2026-0001_2026-12-06.pdf
+✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Devis routé vers 02_J1_PROPPOSITION/ — 02_J1_PROPPOSITION/DEVIS_DEV-2026-0001_2026-12-07.pdf
 ✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Numérotation DEV-2026-…
 ✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] Directrice valide la remise (décision + journalisation)
 ✅ [PHASE 4 · Documents OHADA — Devis (J1) & validation remise] J1 validé automatiquement avec le devis existant
@@ -57,12 +57,14 @@
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Jalon J2 validé
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] J3 masqué/non obligatoire pour ce gabarit — étape sautée
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Encaissement acompte 50 % (11250000 GNF) — REC-2026-0001
-✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Référence transaction auto-générée VIR-date-n° — VIR-20261206-0001
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Référence transaction auto-générée VIR-date-n° — VIR-20261207-0001
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Reçu REC-2026-… généré et archivé
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] J4 auto-validé par contrôle acompte (règle FIN-02)
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Tous les jalons obligatoires validés
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Statut passé PRÊTE À EXÉCUTER + verrou levé — PRÊTE À EXÉCUTER
 ✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] Reçu du paiement archivé comme document type RECU/J4
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] V4 côté serveur : facture > net attendu REFUSÉE (correctif) — Incohérence bloquante (Règle V4) : le montant facturé (28 400 000 GNF)
+✅ [PHASE 5 · Facturation & encaissement acompte (Comptabilité)] V4 côté serveur : sur-encaissement REFUSÉ (correctif) — Encaissement refusé (V4) : le total encaissé 56 250 000 GNF dépasserai
 
 ━━━ PHASE 6 · Exécution en atelier ━━━
 ✅ [PHASE 6 · Exécution en atelier] Chef de pôle affecte l'exécutant + deadline interne
@@ -96,7 +98,7 @@
 ✅ [PHASE 8 · Stocks & inventaires] STK-03 : écart sans motif refusé — Règle STK-03 : motif obligatoire pour l'écart sur Papier cou
 ✅ [PHASE 8 · Stocks & inventaires] Comptage soumis avec écart motivé
 ✅ [PHASE 8 · Stocks & inventaires] Validation inventaire par la Comptabilité + ajustement auto
-❌ [PHASE 8 · Stocks & inventaires] Stock article ajusté à la quantité physique (28)
+✅ [PHASE 8 · Stocks & inventaires] Stock article ajusté à la quantité physique (25)
 ✅ [PHASE 8 · Stocks & inventaires] Mouvement type Ajustement créé
 
 ━━━ PHASE 9 · Livraison & clôture (Chemin Unique fin) ━━━
@@ -105,12 +107,12 @@
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Solde encaissé (11250000 GNF, Orange Money) — REC-2026-0002
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Factures de la commande passées PAYÉ après soldage
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Bon de livraison généré par l'Assistante — BL-2026-0001
-✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] BL routé vers 10_LIVRAISON_CLOTURE/ — 10_LIVRAISON_CLOTURE/BON_LIVRAISON_BL-2026-0001_2026-12-06.pdf
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] BL routé vers 10_LIVRAISON_CLOTURE/ — 10_LIVRAISON_CLOTURE/BON_LIVRAISON_BL-2026-0001_2026-12-07.pdf
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Complétude clôture : solde 100 % encaissé — 22500000/22500000
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Clôture avec enquête de satisfaction (CMD-06)
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Suivi post-clôture consigné
 ✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] Commande CLÔTURÉE avec enquête enregistrée
-⚠️  ANOMALIE: INTÉGRITÉ : closeOrder clôture via API une commande VIERGE (aucun jalon, 0 encaissé) — la complétude n'est contrôlée que dans l'UI, pas côté serveur.
+✅ [PHASE 9 · Livraison & clôture (Chemin Unique fin)] P1-a corrigé : clôture d'une commande incomplète REFUSÉE (CMD-06 serveur) — Clôture refusée (CMD-06) : Taux d'exécution à 0 % (100 % requis) · Res
 
 ━━━ PHASE 10 · Dérogation V2, révision V5, annulation/perte ━━━
 ✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V1 sur 2e commande : exécution refusée (jalons vides)
@@ -123,7 +125,7 @@
 ✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] V5 : J1 reste VALIDE (seuls J2/J4 sont réinitialisables)
 ✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Annulation avec motif de sortie anticipée
 ✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] Perte avec motif journalisée
-⚠️  ANOMALIE: SÉCURITÉ : recordEncaissement accepte un montant NÉGATIF via API et même sur une commande PERDUE (aucune validation serveur du montant > 0 ni du statut).
+✅ [PHASE 10 · Dérogation V2, révision V5, annulation/perte] P1-b corrigé : encaissement négatif / commande sortie REFUSÉ — Encaissement refusé : le montant doit être strictement positif.
 
 ━━━ PHASE 11 · RH — personnel, contrats, missions prestataires ━━━
 ✅ [PHASE 11 · RH — personnel, contrats, missions prestataires] Embauche enregistrée par le RH (dossier Drive EMPLOYE_…) — EMPLOYE_0001_BANGOURA_A_SSA
@@ -152,13 +154,20 @@
 ━━━ PHASE 13 · Administration, journal d'audit, notifications ━━━
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Ajout d'une famille de services sans développeur (extensibilité) — SRV-10
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Bascule MFA d'un compte (paramétrage)
-✅ [PHASE 13 · Administration, journal d'audit, notifications] Journal d'audit alimenté (append-only) — 65 entrées
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Journal d'audit alimenté (append-only) — 64 entrées
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Couverture d'audit des 9 actions clés — toutes présentes
-✅ [PHASE 13 · Administration, journal d'audit, notifications] Traçabilité « phrase naturelle » qui fait quoi/comment — Le 06/12/2026, Fatou Bangoura (Comptabilité) a enregistré un encaissem
-⚠️  ANOMALIE: INERTIE : le centre de notifications n'est JAMAIS alimenté par les actions (aucune notification générée automatiquement ; uniquement marquage de lecture).
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Traçabilité « phrase naturelle » qui fait quoi/comment — Le 07/12/2026, Fatou Bangoura (Comptabilité) a enregistré un encaissem
+✅ [PHASE 13 · Administration, journal d'audit, notifications] P2 corrigé : notifications générées automatiquement (10 pour la Direction) — Validation mission : Atelier Pose Conakry (APC) — CMD-2026-0001 · Jalon J1 validé sur CMD-2026-0004
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Marquage global des notifications lu (ne casse rien)
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] RBAC : journal d'audit refusé au profil RH (403)
-⚠️  ANOMALIE: INERTIE : la corbeille n'est alimentée par aucune action (aucune suppression réelle d'objet ; restoreTrashItem est un no-op).
+✅ [PHASE 13 · Administration, journal d'audit, notifications] P3 corrigé : suppression client → corbeille 30 j
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Corbeille alimentée avec payload complet — Boulangerie Test Corbeille
+❌ [PHASE 13 · Administration, journal d'audit, notifications] Client retiré du CRM après suppression
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Restauration réelle depuis la corbeille
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Client restauré intégralement dans le CRM
+❌ [PHASE 13 · Administration, journal d'audit, notifications] Suppression client avec commandes actives REFUSÉE — Suppression refusée : Boulangerie Test Corbeille a des comma
+✅ [PHASE 13 · Administration, journal d'audit, notifications] deleteOrder : commande vierge → corbeille
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Commande en corbeille avec payload complet
 
 ━━━ PHASE 14 · Cohérence financière finale ━━━
 ✅ [PHASE 14 · Cohérence financière finale] Reste à encaisser = 0 GNF (commande soldée) — 0
@@ -168,19 +177,13 @@
 ✅ [PHASE 14 · Cohérence financière finale] Somme des encaissements = montant encaissé de la commande — 22500000
 ✅ [PHASE 14 · Cohérence financière finale] Trésorerie : encaissements ≥ dépenses engagées (santé)
 ✅ [PHASE 14 · Cohérence financière finale] Archivage Drive : ≥ 4 sous-dossiers normalisés utilisés — 01_FICHE_COMMANDE · 02_J1_PROPPOSITION · 03_J2_FACTURES · 05_J4_PAIEMENTS · 10_LIVRAISON_CLOTURE
-❌ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 2/1/1
+✅ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 1/2/1
 
 ════════════════════════════════════════════
-BILAN : 135 PASS / 2 FAIL — 137 contrôles
+BILAN : 148 PASS / 2 FAIL — 150 contrôles
 
 Échecs :
-  ❌ [PHASE 8 · Stocks & inventaires] Stock article ajusté à la quantité physique (28)
-  ❌ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 2/1/1
-
-ANOMALIES DÉTECTÉES :
-  ⚠️  1. INTÉGRITÉ : closeOrder clôture via API une commande VIERGE (aucun jalon, 0 encaissé) — la complétude n'est contrôlée que dans l'UI, pas côté serveur.
-  ⚠️  2. SÉCURITÉ : recordEncaissement accepte un montant NÉGATIF via API et même sur une commande PERDUE (aucune validation serveur du montant > 0 ni du statut).
-  ⚠️  3. INERTIE : le centre de notifications n'est JAMAIS alimenté par les actions (aucune notification générée automatiquement ; uniquement marquage de lecture).
-  ⚠️  4. INERTIE : la corbeille n'est alimentée par aucune action (aucune suppression réelle d'objet ; restoreTrashItem est un no-op).
+  ❌ [PHASE 13 · Administration, journal d'audit, notifications] Client retiré du CRM après suppression
+  ❌ [PHASE 13 · Administration, journal d'audit, notifications] Suppression client avec commandes actives REFUSÉE — Suppression refusée : Boulangerie Test Corbeille a des comma
 
 Audit terminé.

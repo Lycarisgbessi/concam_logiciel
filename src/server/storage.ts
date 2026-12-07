@@ -609,6 +609,12 @@ async function persistPostgresChanges(
   }
 
   if (next.clients !== prev.clients && !isReset) {
+    // Propagation des suppressions : les lignes absentes du nouveau snapshot sont retirées.
+    const keptClientIds = new Set(next.clients.map((c) => c.id));
+    const removedClientIds = prev.clients.filter((c) => !keptClientIds.has(c.id)).map((c) => c.id);
+    for (const removedId of removedClientIds) {
+      await tx.delete(clientsTable).where(eq(clientsTable.id, removedId));
+    }
     for (const c of next.clients) {
       await tx
         .insert(clientsTable)
@@ -659,6 +665,12 @@ async function persistPostgresChanges(
   }
 
   if (next.orders !== prev.orders && !isReset) {
+    // Propagation des suppressions (corbeille) : les commandes retirées du snapshot sont supprimées.
+    const keptOrderIds = new Set(next.orders.map((o) => o.id));
+    const removedOrderIds = prev.orders.filter((o) => !keptOrderIds.has(o.id)).map((o) => o.id);
+    for (const removedId of removedOrderIds) {
+      await tx.delete(ordersTable).where(eq(ordersTable.id, removedId));
+    }
     for (const o of next.orders) {
       await tx
         .insert(ordersTable)

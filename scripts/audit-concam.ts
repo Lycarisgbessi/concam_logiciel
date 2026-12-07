@@ -528,11 +528,12 @@ check('Client restauré intégralement dans le CRM', s13c.clients.some((c: any) 
 const binOrderRes = await act(tokens.com, 'createOrder', { clientId: binClient.id, serviceId: service.id, titre: 'Commande active de garde-fou', descriptionBesoin: '-', quantites: '1', delaiSouhaite: '31/12/2027', montantDevis: 500000, remisePourcent: 0 });
 const binOrder = binOrderRes.body?.result;
 const delGuard = await act(tokens.admin, 'deleteClient', { clientId: binClient.id });
-check('Suppression client avec commandes actives REFUSÉE', delGuard.status === 200 && delGuard.body?.toast?.type === 'error', delGuard.body?.error?.slice(0, 60));
+check('Suppression client avec commandes actives REFUSÉE', delGuard.status === 403 && !!delGuard.body?.error, delGuard.body?.error?.slice(0, 60));
 const delOrder = await act(tokens.admin, 'deleteOrder', { orderId: binOrder.id });
 check('deleteOrder : commande vierge → corbeille', delOrder.status === 200);
 const s13d = (await api('/api/state', tokens.admin)).body.state;
 check('Commande en corbeille avec payload complet', s13d.trash.some((t: any) => t.typeObjet === 'Commande' && t.payloadJson?.id === binOrder.id));
+check('Commande retirée du portefeuille après suppression', !s13d.orders.some((o: any) => o.id === binOrder.id));
 endPhase();
 
 // ══════════════════ PHASE 14 — COHÉRENCE FINALE & FINANCES ══════════════════
