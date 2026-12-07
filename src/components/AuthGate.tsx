@@ -3,6 +3,23 @@ import { Lock, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { ConcamBulbMark, ConcamLogo } from './ConcamLogo';
 
+// ════════════════════════════════════════════════════════════════════
+// ACCÈS DÉMONSTRATION — pré-remplissage des identifiants par poste.
+// À RETIRER (ou mettre derrière un flag) avant la mise en service réelle :
+// les mots de passe de l'équipe seront alors définis individuellement
+// par l'Administrateur depuis le module Paramétrage.
+// ════════════════════════════════════════════════════════════════════
+const DEMO_ACCOUNTS = [
+  { role: 'directrice', label: 'Directrice', email: 'direction@concam.gn', password: 'CONCAM-83d4eb27', color: '#931916' },
+  { role: 'administrateur', label: 'Administrateur', email: 'admin@concam.gn', password: 'CONCAM-83d4eb27', color: '#033a5f' },
+  { role: 'assistante', label: 'Assistante', email: 'assistante@concam.gn', password: 'Concam-Test-2027!', color: '#4895c1' },
+  { role: 'commercial', label: 'Commercial', email: 'commercial@concam.gn', password: 'Concam-Test-2027!', color: '#1c88e0' },
+  { role: 'chef_pole', label: 'Chef de pôle', email: 'impression@concam.gn', password: 'Concam-Test-2027!', color: '#e76600' },
+  { role: 'executant', label: 'Exécutant', email: 'production@concam.gn', password: 'Concam-Test-2027!', color: '#0e9553' },
+  { role: 'comptabilite', label: 'Comptabilité', email: 'comptabilite@concam.gn', password: 'Concam-Test-2027!', color: '#1995eb' },
+  { role: 'rh', label: 'RH', email: 'rh@concam.gn', password: 'Concam-Test-2027!', color: '#ff4951' },
+] as const;
+
 export const AuthGate: React.FC = () => {
   const {
     authInitialized,
@@ -17,8 +34,18 @@ export const AuthGate: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demoSelected, setDemoSelected] = useState<string | null>(null);
 
   const isBootstrapMode = !authInitialized && !envPasscodeActive;
+
+  /** Démo : pré-remplit les identifiants du poste choisi (un clic, puis « Se connecter »). */
+  const fillDemoAccount = (account: (typeof DEMO_ACCOUNTS)[number]) => {
+    setError(null);
+    setEmail(account.email);
+    setPassword(account.password);
+    setConfirmPassword(account.password);
+    setDemoSelected(account.role);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -236,6 +263,52 @@ export const AuthGate: React.FC = () => {
                 </button>
               </form>
             </div>
+
+            {/* ===== Accès rapides par poste (démonstration) ===== */}
+            {!isBootstrapMode && (
+              <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-concam-navy mb-2.5 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-concam-green" />
+                  Démonstration · cliquez sur un poste pour remplir les identifiants
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {DEMO_ACCOUNTS.filter(
+                    (acc) => !['directrice', 'administrateur'].includes(acc.role) || envPasscodeActive
+                  ).map((acc) => {
+                    const selected = demoSelected === acc.role;
+                    return (
+                      <button
+                        key={acc.role}
+                        type="button"
+                        onClick={() => fillDemoAccount(acc)}
+                        className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-xs font-semibold transition ${
+                          selected
+                            ? 'shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400 hover:bg-white'
+                        }`}
+                        style={
+                          selected
+                            ? { borderColor: acc.color, backgroundColor: `${acc.color}12`, color: acc.color }
+                            : undefined
+                        }
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: acc.color }}
+                        />
+                        <span className="truncate">{acc.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2.5">
+                  {demoSelected
+                    ? 'Identifiants remplis — validez avec « Se connecter » pour entrer dans l\'espace.'
+                    : 'Les 8 profils RBAC sont accessibles en un clic pour la présentation.'}
+                </p>
+              </div>
+            )}
 
             <div className="bg-concam-navy-ink px-6 sm:px-8 py-3.5 flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-[11px] font-medium text-concam-cream/70">
