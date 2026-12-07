@@ -494,4 +494,6 @@ export interface DeletedItem {
   supprimePar: string;
   dateSuppression: string;
   joursRestants: number;
+  /** Copie intégrale de l'objet supprimé pour permettre la restauration réelle. */
+  payloadJson?: unknown;
 }

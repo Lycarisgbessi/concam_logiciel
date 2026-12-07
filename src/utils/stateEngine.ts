@@ -58,6 +58,8 @@ import {
   areRequiredJalonsValidated,
   buildNormalizedDriveFileName,
   calculateExecutionRate,
+  checkClosureReadiness,
+  checkInvoiceQuoteCoherence,
   computeHTFromTTC,
   DEFAULT_RECURRING_PRESETS,
   filterOrdersByRLS,
@@ -182,6 +184,10 @@ export type AppActionName =
   | 'toggleMailStatus'
   | 'addReservation'
   | 'addServiceFamily'
+  | 'deleteClient'
+  | 'deleteOrder'
+  | 'deleteDocument'
+  | 'deleteTask'
   | 'restoreTrashItem'
   | 'markAllNotificationsRead'
   | 'markNotificationRead'
@@ -216,6 +222,10 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   toggleUserStatus: ['directrice', 'administrateur'],
   toggleUserMfa: ['directrice', 'administrateur'],
   addServiceFamily: ['directrice', 'administrateur'],
+  deleteClient: ['directrice', 'administrateur', 'assistante'],
+  deleteOrder: ['directrice', 'administrateur'],
+  deleteDocument: ['directrice', 'administrateur', 'assistante', 'comptabilite'],
+  deleteTask: ['directrice', 'administrateur', 'assistante'],
   restoreTrashItem: ['directrice', 'administrateur'],
   resetAllData: ['directrice', 'administrateur'],
 
@@ -394,7 +404,7 @@ function createAuditEntry(
   extra?: Partial<AuditEntry>
 ): AuditEntry {
   return {
-    id: `AUD-${uidSeed}-${Math.floor((uidSeed % 900) + 100)}`,
+    id: `AUD-${uidSeed}-${Math.floor(Math.random() * 900000) + 100000}`,
     horodatage: formatNowFR(now),
     auteur: actor.nom,
     role: actor.roleLabel,
@@ -438,6 +448,23 @@ export function executeAppAction(
   ): AppDataSnapshot => ({
     ...draft,
     auditLog: [createAuditEntry(actor, now, ts, auditAction, objet, phrase, extra), ...draft.auditLog],
+  });
+
+  // Génère des notifications ciblées par rôle (P2 : le centre de notifications devient vivant).
+  const withNotifs = (
+    draft: AppDataSnapshot,
+    entries: Array<Omit<AppNotification, 'id' | 'date' | 'lu'>>
+  ): AppDataSnapshot => ({
+    ...draft,
+    notifications: [
+      ...entries.map((e, i) => ({
+        id: `NTF-${ts}-${Math.floor(Math.random() * 900000) + 100000}-${i}`,
+        date: nowStr,
+        lu: false,
+        ...e,
+      })),
+      ...draft.notifications,
+    ],
   });
 
   switch (action) {
@@ -725,12 +752,21 @@ export function executeAppAction(
             ]
           : state.pendingApprovals;
 
+      const notifBaseOrder = { ...state, orders: [newOrder, ...state.orders], pendingApprovals: nextPending };
+      const notifiedOrder =
+        payload.remisePourcent > 5
+          ? withNotifs(notifBaseOrder, [
+              {
+                titre: `Validation requise : remise ${payload.remisePourcent} % — ${orderId}`,
+                message: `${actor.nom} demande l'approbation d'une remise sur « ${newOrder.titre} » (${formatGNF(payload.montantDevis)} → net ${formatGNF(Math.round(payload.montantDevis * (1 - payload.remisePourcent / 100)))}).`,
+                type: 'validation' as const,
+                commandeId: orderId,
+                rolesCibles: ['directrice' as const],
+              },
+            ])
+          : notifBaseOrder;
       const next = withAudit(
-        {
-          ...state,
-          orders: [newOrder, ...state.orders],
-          pendingApprovals: nextPending,
-        },
+        notifiedOrder,
         'COMMANDE_CREEE',
         orderId,
         `Le ${today}, ${actor.nom} (${actor.roleLabel}) a enregistré la commande ${orderId} « ${newOrder.titre} », routée vers ${service.poleLabel}, dossier Drive créé.`,
@@ -800,8 +836,20 @@ export function executeAppAction(
           updatedAt: today,
         };
       });
+      const jalonNotified =
+        actor.role !== 'directrice'
+          ? withNotifs({ ...state, orders }, [
+              {
+                titre: `Jalon ${code} validé sur ${orderId}`,
+                message: `${actor.nom} (${actor.roleLabel}) a validé le jalon ${code}${pieceRef ? ` — pièce : ${pieceRef}` : ''}.`,
+                type: 'jalon' as const,
+                commandeId: orderId,
+                rolesCibles: ['directrice' as const],
+              },
+            ])
+          : { ...state, orders };
       const next = withAudit(
-        { ...state, orders },
+        jalonNotified,
         'JALON_VALIDE',
         orderId,
         `Le ${today}, ${actor.nom} (${actor.roleLabel}) a validé le jalon ${code} sur la commande ${orderId}.`,
@@ -1078,17 +1126,47 @@ export function executeAppAction(
 
     case 'closeOrder': {
       const { orderId, survey } = payload;
+      const order = state.orders.find((o) => o.id === orderId);
+      if (!order) {
+        const err = 'Commande introuvable.';
+        return { nextState: state, result: { ok: false, error: err }, rejected: true, errorMessage: err };
+      }
+      // Règle CMD-06 appliquée côté serveur : complétude obligatoire avant clôture.
+      const readiness = checkClosureReadiness(order);
+      if (!readiness.ready) {
+        const errorMessage = `Clôture refusée (CMD-06) : ${readiness.missingItems.join(' · ')}.`;
+        return {
+          nextState: state,
+          result: { ok: false, error: errorMessage },
+          toast: { text: errorMessage, type: 'error' },
+          rejected: true,
+          errorMessage,
+        };
+      }
       const orders = state.orders.map((o) =>
         o.id === orderId ? { ...o, phase: 9, statut: 'CLÔTURÉE' as const, enqueteSatisfaction: survey, updatedAt: today } : o
       );
-      const next = withAudit(
-        { ...state, orders },
+      const notifBase = { ...state, orders };
+      const next =
+        actor.role !== 'directrice'
+          ? withNotifs(notifBase, [
+              {
+                titre: `Commande ${orderId} clôturée`,
+                message: `${actor.nom} (${actor.roleLabel}) a clôturé « ${order.titre} » — enquête satisfaction ${survey?.noteGlobale ?? '-'}/5.`,
+                type: 'alerte' as const,
+                commandeId: orderId,
+                rolesCibles: ['directrice' as const],
+              },
+            ])
+          : notifBase;
+      const nextAudited = withAudit(
+        next,
         'COMMANDE_CLOTUREE',
         orderId,
-        `Le ${today}, ${actor.nom} a clôturé la commande ${orderId} après contrôle de complétude et enquête de satisfaction (${survey.noteGlobale}/5).`,
+        `Le ${today}, ${actor.nom} a clôturé la commande ${orderId} après contrôle de complétude et enquête de satisfaction (${survey?.noteGlobale ?? '-'}/5).`,
         { commandeId: orderId }
       );
-      return { nextState: next, result: true, toast: { text: `Commande ${orderId} clôturée et archivée.`, type: 'success' } };
+      return { nextState: nextAudited, result: true, toast: { text: `Commande ${orderId} clôturée et archivée.`, type: 'success' } };
     }
 
     case 'cancelOrLoseOrder': {
@@ -1379,6 +1457,24 @@ export function executeAppAction(
       ];
       const numero = getNextSequentialCode(`${prefix}-2026-`, existingCodes, 1, 4);
       const ttc = Math.round(montantHT * (1 + tvaPourcent / 100));
+      // Règle V4 appliquée côté serveur : cohérence facture vs devis accepté.
+      if (order && (type === 'FACTURE' || type === 'FACTURE_ACOMPTE')) {
+        const coh = checkInvoiceQuoteCoherence(
+          order.montantDevis,
+          order.remisePourcent,
+          order.remiseValideeDirectrice,
+          Math.max(order.montantFacture, ttc)
+        );
+        if (!coh.coherent) {
+          return {
+            nextState: state,
+            result: { ok: false, error: coh.message },
+            toast: { text: coh.message || 'Incohérence documentaire (V4).', type: 'error' },
+            rejected: true,
+            errorMessage: coh.message || 'Incohérence documentaire (V4).',
+          };
+        }
+      }
       const driveSubfolder = getDriveSubfolderForDocumentType(type);
       const nomNormalise = buildNormalizedDriveFileName(type, numero, iso);
       const drivePath = `${driveSubfolder}/${nomNormalise}`;
@@ -1548,8 +1644,27 @@ export function executeAppAction(
     }
 
     case 'recordEncaissement': {
-      const { commandeId, montant, mode, referenceTransaction: rawRef, justificatifNom: rawJust, typeImputation } = payload;
+      const { commandeId, montant: rawMontant, mode, referenceTransaction: rawRef, justificatifNom: rawJust, typeImputation } = payload;
+      const montant = Number(rawMontant);
+      // Garde-fous serveur (audit P1-b) : montant valide, commande active, pas de sur-encaissement (V4).
+      if (!Number.isFinite(montant) || montant <= 0) {
+        const errorMessage = 'Encaissement refusé : le montant doit être strictement positif.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
       const order = state.orders.find((o) => o.id === commandeId);
+      if (!order) {
+        const errorMessage = 'Encaissement refusé : commande introuvable.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      if (order.statut === 'ANNULÉE' || order.statut === 'PERDUE' || order.statut === 'CLÔTURÉE') {
+        const errorMessage = `Encaissement refusé : la commande ${commandeId} est ${order.statut}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const netAttenduEnc = Math.round(order.montantDevis * (1 - (order.remisePourcent || 0) / 100));
+      if ((order.montantEncaisse || 0) + montant > netAttenduEnc) {
+        const errorMessage = `Encaissement refusé (V4) : le total encaissé ${formatGNF((order.montantEncaisse || 0) + montant)} dépasserait le net attendu de ${formatGNF(netAttenduEnc)}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
       const recuNumero = getNextSequentialCode(
         'REC-2026-',
         [...state.encaissements.map((e) => e.recuNumero), ...state.documents.map((d) => d.numero)],
@@ -1657,8 +1772,17 @@ export function executeAppAction(
         };
       });
 
+      const nextBase = { ...state, encaissements: [newEnc, ...state.encaissements], documents, orders };
       const next = withAudit(
-        { ...state, encaissements: [newEnc, ...state.encaissements], documents, orders },
+        withNotifs(nextBase, [
+          {
+            titre: `Encaissement ${formatGNF(montant)} sur ${commandeId}`,
+            message: `${actor.nom} a encaissé un ${typeImputation} (${mode} · ${referenceTransaction}) — reçu ${recuNumero} archivé.`,
+            type: 'paiement' as const,
+            commandeId,
+            rolesCibles: ['directrice' as const],
+          },
+        ]),
         'ENCAISSEMENT_ENREGISTRE',
         commandeId,
         `Le ${today}, ${actor.nom} (${actor.roleLabel}) a enregistré un encaissement de ${formatGNF(montant)} (${referenceTransaction}) sur ${commandeId}, reçu ${recuNumero} généré et archivé.`,
@@ -1741,7 +1865,20 @@ export function executeAppAction(
         : state.pendingApprovals;
 
       const next = withAudit(
-        { ...state, depenses: [newDep, ...state.depenses], orders, pendingApprovals },
+        withNotifs(
+          { ...state, depenses: [newDep, ...state.depenses], orders, pendingApprovals },
+          autoApprove
+            ? []
+            : [
+                {
+                  titre: `Validation dépense : ${payload.poste} (${formatGNF(payload.montant)})`,
+                  message: `Demande de ${actor.nom} — ${payload.sansFactureDerogation ? 'dérogation sans facture' : `facture ${payload.factureRef || 'à fournir'}`} · ${payload.fournisseur}.`,
+                  type: 'validation' as const,
+                  commandeId: singleCmdId,
+                  rolesCibles: ['directrice' as const],
+                },
+              ]
+        ),
         'DEPENSE_DEMANDEE',
         singleCmdId || depId,
         `Le ${today}, ${actor.nom} a enregistré une dépense (${resolvedNature}) de ${formatGNF(payload.montant)} : ${payload.poste}.`,
@@ -1960,8 +2097,24 @@ export function executeAppAction(
         type === 'Sortie' && commandeId
           ? state.orders.map((o) => (o.id === commandeId ? { ...o, coutMatiere: o.coutMatiere + valeur } : o))
           : state.orders;
+      const wasBelowThreshold = article.quantiteActuelle <= article.seuilMini;
+      const newQty = stockArticles.find((a) => a.id === articleId)?.quantiteActuelle ?? 0;
+      const isBelowThreshold = newQty <= article.seuilMini;
+      const stockNext = { ...state, stockArticles, stockMovements, orders };
       const next = withAudit(
-        { ...state, stockArticles, stockMovements, orders },
+        withNotifs(
+          stockNext,
+          !wasBelowThreshold && isBelowThreshold
+            ? [
+                {
+                  titre: `Seuil d'alerte atteint : ${article.designation}`,
+                  message: `Stock à ${newQty} ${article.unite}(s) — seuil mini ${article.seuilMini}. Réapprovisionnement suggéré (${formatGNF(article.prixUnitaireGNF)}/${article.unite}).`,
+                  type: 'stock' as const,
+                  rolesCibles: ['directrice' as const, 'comptabilite' as const, 'assistante' as const],
+                },
+              ]
+            : []
+        ),
         'MOUVEMENT_STOCK',
         article.reference,
         `Le ${today}, ${actor.nom} a enregistré une ${type.toLowerCase()} de ${quantite} ${article.unite}(s) sur ${article.designation}${commandeId ? ` (imputée à ${commandeId})` : ''}.`,
@@ -2029,7 +2182,17 @@ export function executeAppAction(
         inv.id === sessionId ? { ...inv, statut: 'À valider' as const, lignes: updatedLines } : inv
       );
       const next = withAudit(
-        { ...state, inventories },
+        withNotifs(
+          { ...state, inventories },
+          [
+            {
+              titre: `Inventaire ${sessionId} à valider`,
+              message: `${actor.nom} a soumis le comptage — écarts à contrôler avant validation.`,
+              type: 'stock' as const,
+              rolesCibles: ['directrice' as const, 'comptabilite' as const],
+            },
+          ]
+        ),
         'INVENTAIRE_SAISI',
         sessionId,
         `Le ${today}, ${actor.nom} a soumis le comptage d'inventaire ${sessionId} pour validation.`
@@ -2094,7 +2257,18 @@ export function executeAppAction(
         ...state.pendingApprovals,
       ];
       const next = withAudit(
-        { ...state, missions: [newMission, ...state.missions], pendingApprovals },
+        withNotifs(
+          { ...state, missions: [newMission, ...state.missions], pendingApprovals },
+          [
+            {
+              titre: `Validation mission : ${payload.prestataireNom} — ${payload.commandeId}`,
+              message: `${actor.nom} propose « ${payload.intitule} » à ${formatGNF(payload.montantNegocie)} (deadline ${payload.deadline}).`,
+              type: 'validation' as const,
+              commandeId: payload.commandeId,
+              rolesCibles: ['directrice' as const],
+            },
+          ]
+        ),
         'MISSION_PRESTATAIRE_CREEE',
         payload.commandeId,
         `Le ${today}, ${actor.nom} a créé une mission pour ${payload.prestataireNom} sur ${payload.commandeId} (${formatGNF(payload.montantNegocie)}).`,
@@ -2143,8 +2317,20 @@ export function executeAppAction(
 
     case 'addDelegatedTask': {
       const created: DelegatedTask = { ...payload, id: `TSK-${ts}`, creePar: actor.nom, statut: 'À faire' };
+      const assigneeRole = state.users.find((u) => u.nom === created.assigneA)?.role;
       const next = withAudit(
-        { ...state, tasks: [created, ...state.tasks] },
+        withNotifs(
+          { ...state, tasks: [created, ...state.tasks] },
+          [
+            {
+              titre: `Nouvelle tâche : ${created.titre}`,
+              message: `${actor.nom} vous a assigné une tâche (${created.priorite}) — échéance ${created.echeance}.`,
+              type: 'echeance' as const,
+              commandeId: created.commandeId,
+              rolesCibles: [assigneeRole || 'directrice'] as UserRole[],
+            },
+          ]
+        ),
         'TACHE_CREEE',
         created.id,
         `Le ${today}, ${actor.nom} a délégué la tâche « ${created.titre} » à ${created.assigneA}.`
@@ -2232,13 +2418,141 @@ export function executeAppAction(
       return { nextState: next, result: created, toast: { text: `Famille de services « ${created.nom} » ajoutée sans intervention technique.`, type: 'success' } };
     }
 
+    // ===== CORBEILLE (30 jours) — suppression réversible avec payload complet =====
+    case 'deleteClient': {
+      const clientId = String(payload?.clientId || '');
+      const target = state.clients.find((c) => c.id === clientId);
+      if (!target) return { nextState: state, result: false };
+      const hasActiveOrders = state.orders.some(
+        (o) => o.clientId === clientId && o.statut !== 'CLÔTURÉE' && o.statut !== 'ANNULÉE' && o.statut !== 'PERDUE'
+      );
+      if (hasActiveOrders) {
+        const errorMessage = `Suppression refusée : ${target.raisonSociale} a des commandes actives.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const trashItem: DeletedItem = {
+        id: `TRX-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        typeObjet: 'Client',
+        libelle: target.raisonSociale,
+        supprimePar: actor.nom,
+        dateSuppression: nowStr,
+        joursRestants: 30,
+        payloadJson: target,
+      };
+      const next = withAudit(
+        { ...state, clients: state.clients.filter((c) => c.id !== clientId), trash: [trashItem, ...state.trash] },
+        'CLIENT_SUPPRIME',
+        clientId,
+        `Le ${today}, ${actor.nom} a déplacé la fiche client ${target.raisonSociale} vers la corbeille (conservation 30 jours).`
+      );
+      return { nextState: next, result: true, toast: { text: `Fiche « ${target.raisonSociale} » mise à la corbeille (30 j).`, type: 'success' } };
+    }
+
+    case 'deleteOrder': {
+      const orderId = String(payload?.orderId || '');
+      const target = state.orders.find((o) => o.id === orderId);
+      if (!target) return { nextState: state, result: false };
+      if ((target.montantEncaisse || 0) > 0) {
+        const errorMessage = `Suppression refusée : la commande ${orderId} a des encaissements (${formatGNF(target.montantEncaisse)}). Utilisez « Annuler / Perdre ».`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const trashItem: DeletedItem = {
+        id: `TRX-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        typeObjet: 'Commande',
+        libelle: `${target.id} — ${target.titre}`,
+        supprimePar: actor.nom,
+        dateSuppression: nowStr,
+        joursRestants: 30,
+        payloadJson: target,
+      };
+      const next = withAudit(
+        { ...state, orders: state.orders.filter((o) => o.id !== orderId), trash: [trashItem, ...state.trash] },
+        'COMMANDE_SUPPRIMEE',
+        orderId,
+        `Le ${today}, ${actor.nom} a déplacé la commande ${orderId} « ${target.titre} » vers la corbeille (conservation 30 jours).`,
+        { commandeId: orderId }
+      );
+      return { nextState: next, result: true, toast: { text: `Commande ${orderId} mise à la corbeille (30 j).`, type: 'success' } };
+    }
+
+    case 'deleteDocument': {
+      const docId = String(payload?.docId || '');
+      const target = state.documents.find((d) => d.id === docId);
+      if (!target) return { nextState: state, result: false };
+      const trashItem: DeletedItem = {
+        id: `TRX-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        typeObjet: 'Document',
+        libelle: `${target.numero} (${target.type})`,
+        supprimePar: actor.nom,
+        dateSuppression: nowStr,
+        joursRestants: 30,
+        payloadJson: target,
+      };
+      const next = withAudit(
+        { ...state, documents: state.documents.filter((d) => d.id !== docId), trash: [trashItem, ...state.trash] },
+        'DOCUMENT_SUPPRIME',
+        target.numero,
+        `Le ${today}, ${actor.nom} a déplacé le document ${target.numero} (${target.type}) vers la corbeille.`,
+        { commandeId: target.commandeId }
+      );
+      return { nextState: next, result: true, toast: { text: `Document ${target.numero} mis à la corbeille (30 j).`, type: 'success' } };
+    }
+
+    case 'deleteTask': {
+      const taskId = String(payload?.taskId || '');
+      const target = state.tasks.find((t) => t.id === taskId);
+      if (!target) return { nextState: state, result: false };
+      const trashItem: DeletedItem = {
+        id: `TRX-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        typeObjet: 'Tâche',
+        libelle: target.titre,
+        supprimePar: actor.nom,
+        dateSuppression: nowStr,
+        joursRestants: 30,
+        payloadJson: target,
+      };
+      const next = withAudit(
+        { ...state, tasks: state.tasks.filter((t) => t.id !== taskId), trash: [trashItem, ...state.trash] },
+        'TACHE_SUPPRIMEE',
+        target.id,
+        `Le ${today}, ${actor.nom} a déplacé la tâche « ${target.titre} » vers la corbeille.`
+      );
+      return { nextState: next, result: true, toast: { text: `Tâche « ${target.titre} » mise à la corbeille (30 j).`, type: 'success' } };
+    }
+
     case 'restoreTrashItem': {
       const trashId = String(payload?.trashId || '');
       const item = state.trash.find((t) => t.id === trashId);
       const trash = state.trash.filter((t) => t.id !== trashId);
+      let restored: AppDataSnapshot = { ...state, trash };
+      const payloadObj = item?.payloadJson as Record<string, any> | undefined;
+      if (item && payloadObj) {
+        switch (item.typeObjet) {
+          case 'Client':
+            if (!restored.clients.some((c) => c.id === payloadObj.id)) {
+              restored = { ...restored, clients: [payloadObj as Client, ...restored.clients] };
+            }
+            break;
+          case 'Commande':
+            if (!restored.orders.some((o) => o.id === payloadObj.id)) {
+              restored = { ...restored, orders: [payloadObj as Order, ...restored.orders] };
+            }
+            break;
+          case 'Document':
+            if (!restored.documents.some((d) => d.id === payloadObj.id)) {
+              restored = { ...restored, documents: [payloadObj as CommercialDocument, ...restored.documents] };
+            }
+            break;
+          case 'Tâche':
+            if (!restored.tasks.some((t) => t.id === payloadObj.id)) {
+              restored = { ...restored, tasks: [payloadObj as DelegatedTask, ...restored.tasks] };
+            }
+            break;
+        }
+      }
       const next = item
         ? withAudit(
-            { ...state, trash },
+            restored,
             'CORBEILLE_RESTAURATION',
             item.id,
             `Le ${today}, ${actor.nom} a restauré l'élément « ${item.libelle} » depuis la corbeille.`

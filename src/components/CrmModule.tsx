@@ -9,6 +9,7 @@ import {
   Phone,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -38,6 +39,8 @@ export const CrmModule: React.FC = () => {
     mergeClientDuplicate,
     updateProspectStatus,
     logClientRelance,
+    deleteClient,
+    currentUser,
     showToast,
   } = useAppState();
 
@@ -620,6 +623,21 @@ export const CrmModule: React.FC = () => {
                       >
                         Dossier
                       </button>
+                      {['directrice', 'administrateur', 'assistante'].includes(currentUser.role) && (
+                        <button
+                          type="button"
+                          title="Mettre à la corbeille (30 jours)"
+                          aria-label={`Mettre ${c.raisonSociale} à la corbeille`}
+                          onClick={() => {
+                            if (window.confirm(`Mettre la fiche « ${c.raisonSociale} » à la corbeille (restauration possible pendant 30 jours) ?`)) {
+                              deleteClient(c.id);
+                            }
+                          }}
+                          className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-400 hover:border-concam-red hover:text-concam-red hover:bg-concam-red-soft transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

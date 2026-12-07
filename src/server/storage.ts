@@ -535,6 +535,7 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
       supprimePar: t.supprimePar,
       dateSuppression: t.dateSuppression,
       joursRestants: t.joursRestants,
+      payloadJson: t.payloadJson ?? undefined,
     })),
   };
 }

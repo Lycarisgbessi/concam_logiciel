@@ -236,6 +236,10 @@ interface AppContextValue {
   toggleMailStatus: (mailId: string) => void;
   addReservation: (res: Omit<ResourceReservation, 'id'>) => { ok: boolean; error?: string };
   addServiceFamily: (service: Omit<ServiceFamily, 'id' | 'numero'>) => void;
+  deleteClient: (clientId: string) => void;
+  deleteOrder: (orderId: string) => void;
+  deleteDocument: (docId: string) => void;
+  deleteTask: (taskId: string) => void;
   restoreTrashItem: (trashId: string) => void;
   markAllNotificationsRead: () => void;
   markNotificationRead: (notifId: string) => void;
@@ -829,6 +833,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addServiceFamily = (service: Omit<ServiceFamily, 'id' | 'numero'>) => {
     runAction('addServiceFamily', service as Record<string, unknown>);
   };
+  const deleteClient = (clientId: string) => runAction('deleteClient', { clientId });
+  const deleteOrder = (orderId: string) => runAction('deleteOrder', { orderId });
+  const deleteDocument = (docId: string) => runAction('deleteDocument', { docId });
+  const deleteTask = (taskId: string) => runAction('deleteTask', { taskId });
   const restoreTrashItem = (trashId: string) => {
     runAction('restoreTrashItem', { trashId });
   };
@@ -963,6 +971,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         toggleMailStatus,
         addReservation,
         addServiceFamily,
+        deleteClient,
+        deleteOrder,
+        deleteDocument,
+        deleteTask,
         restoreTrashItem,
         markAllNotificationsRead,
         markNotificationRead,

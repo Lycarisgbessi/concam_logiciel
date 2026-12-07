@@ -6,6 +6,7 @@ import {
   DoorOpen,
   Mail,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
@@ -26,6 +27,7 @@ export const AssistanteModule: React.FC = () => {
     toggleMailStatus,
     addDelegatedTask,
     updateTaskStatus,
+    deleteTask,
     addReservation,
     showToast,
   } = useAppState();
@@ -265,6 +267,21 @@ export const AssistanteModule: React.FC = () => {
                     <option>Faite</option>
                     <option>Annulée</option>
                   </select>
+                  {['directrice', 'administrateur', 'assistante'].includes(currentUser.role) && (
+                    <button
+                      type="button"
+                      title="Mettre à la corbeille (30 jours)"
+                      aria-label={`Mettre la tâche ${t.titre} à la corbeille`}
+                      onClick={() => {
+                        if (window.confirm(`Mettre la tâche « ${t.titre} » à la corbeille (restauration possible pendant 30 jours) ?`)) {
+                          deleteTask(t.id);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:border-concam-red hover:text-concam-red hover:bg-concam-red-soft transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))

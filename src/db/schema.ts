@@ -382,4 +382,5 @@ export const trashItemsTable = pgTable('trash_items', {
   supprimePar: text('supprime_par').notNull(),
   dateSuppression: text('date_suppression').notNull(),
   joursRestants: integer('jours_restants').notNull().default(30),
+  payloadJson: jsonb('payload_json'),
 });

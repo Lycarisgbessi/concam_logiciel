@@ -390,8 +390,12 @@ CREATE TABLE IF NOT EXISTS trash_items (
   libelle TEXT NOT NULL,
   supprime_par TEXT NOT NULL,
   date_suppression TEXT NOT NULL,
-  jours_restants INTEGER NOT NULL DEFAULT 30
+  jours_restants INTEGER NOT NULL DEFAULT 30,
+  payload_json JSONB
 );
+
+-- Migrations idempotentes pour les bases déjà déployées
+ALTER TABLE trash_items ADD COLUMN IF NOT EXISTS payload_json JSONB;
 `;
 
 export async function ensurePostgresSchema(): Promise<void> {

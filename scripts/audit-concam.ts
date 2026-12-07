@@ -90,7 +90,7 @@ check('Refus mot de passe erroné (401)', badLogin.status === 401);
 const toggle = await act(admin.token!, 'toggleUserStatus', { userId: execut.id });
 check('Admin désactive un compte', toggle.status === 200);
 const execLoginOff = await login(execut.email, TEST_PWD);
-check('Compte désactivé : connexion refusée', execLoginOff.status === 401, execLoginOff.body?.error);
+check('Compte désactivé : connexion refusée', execLoginOff.status === 401, execLoginOff.error);
 await act(admin.token!, 'toggleUserStatus', { userId: execut.id });
 const execLoginOn = await login(execut.email, TEST_PWD);
 check('Compte réactivé : connexion OK', execLoginOn.status === 200);
@@ -235,6 +235,14 @@ check('Statut passé PRÊTE À EXÉCUTER + verrou levé', o5b.statut === 'PRÊTE
 
 const docs5 = (await api('/api/state', tokens.compt)).body.state.documents.filter((d: any) => d.commandeId === order.id);
 check('Reçu du paiement archivé comme document type RECU/J4', docs5.some((d: any) => d.type === 'RECU' && d.jalonAssocie === 'J4'));
+
+// Correctifs P1-b / V4 : tentatives d'intrusion financières → refus attendus
+const overFac = await act(tokens.compt, 'createCommercialDoc', { type: 'FACTURE', commandeId: order.id, montantHT: ht + 5000000, tvaPourcent: 18, designation: 'Test intrusion V4 (facture > devis)' });
+if (overFac.status === 200) finding('INTÉGRITÉ : createCommercialDoc accepte une FACTURE dépassant le net du devis (V4 non appliquée côté serveur).');
+else check('V4 côté serveur : facture > net attendu REFUSÉE (correctif)', true, overFac.body?.error?.slice(0, 70));
+const overEnc = await act(tokens.compt, 'recordEncaissement', { commandeId: order.id, montant: netTTC * 2, mode: 'Espèces', typeImputation: 'Solde' });
+if (overEnc.status === 200) finding('INTÉGRITÉ : sur-encaissement au-delà du net accepté.');
+else check('V4 côté serveur : sur-encaissement REFUSÉ (correctif)', true, overEnc.body?.error?.slice(0, 70));
 endPhase();
 
 // ══════════════════ PHASE 6 — EXÉCUTION (Chef de pôle + Exécutant) ══════════════════
@@ -333,7 +341,7 @@ check('Comptage soumis avec écart motivé', invSubmit.status === 200 && invSubm
 const invVal = await act(tokens.compt, 'validateInventorySession', { sessionId: inv.id });
 check('Validation inventaire par la Comptabilité + ajustement auto', invVal.status === 200);
 const s8 = (await api('/api/state', tokens.compt)).body.state;
-check('Stock article ajusté à la quantité physique (25)', s8.stockArticles.find((a: any) => a.id === article.id)?.quantiteActuelle === 28);
+check('Stock article ajusté à la quantité physique (25)', s8.stockArticles.find((a: any) => a.id === article.id)?.quantiteActuelle === 25);
 check('Mouvement type Ajustement créé', s8.stockMovements.some((m: any) => m.type === 'Ajustement' && m.articleId === article.id));
 endPhase();
 
@@ -366,14 +374,16 @@ check('Suivi post-clôture consigné', follow.status === 200);
 const o9c = (await api('/api/state', tokens.dir)).body.state.orders.find((o: any) => o.id === order.id);
 check('Commande CLÔTURÉE avec enquête enregistrée', o9c.statut === 'CLÔTURÉE' && o9c.enqueteSatisfaction?.noteGlobale === 5);
 
-// Test d'intrusion : clôturer une commande incomplète (ordre 2 créé plus bas ? non — test sur nouvelle mini-commande)
+// Test d'intrusion P1-a : clôturer une commande vierge → REFUS attendu (correctif CMD-06 serveur)
 const cli3Res = await act(tokens.com, 'addClient', { raisonSociale: 'Coopérative Artisanale Kissos', secteur: 'Artisanat', adresse: 'Kissosso', modePaiementHabituel: 'Espèces', conditionsCommerciales: '', segment: 'ponctuel', commercialReferent: logCom.user.nom, notesInternes: '', contacts: [{ id: 'CT-9', nom: 'M. Sylla', fonction: 'Président', telephone: '620111222', email: 's@cak.gn' }] });
 const cli3 = cli3Res.body?.result;
 const ord3Res = await act(tokens.com, 'createOrder', { clientId: cli3.id, serviceId: service.id, titre: 'Test intrusion clôture', descriptionBesoin: '-', quantites: '1', delaiSouhaite: '30/06/2027', montantDevis: 1000000, remisePourcent: 0 });
 const ord3 = ord3Res.body?.result;
 const closeHack = await act(tokens.com, 'closeOrder', { orderId: ord3.id, survey: surv });
-if (closeHack.status === 200) finding('INTÉGRITÉ : closeOrder clôture via API une commande VIERGE (aucun jalon, 0 encaissé) — la complétude n\'est contrôlée que dans l\'UI, pas côté serveur.');
-else check('Clôture d\'une commande incomplète refusée par le serveur', true);
+if (closeHack.status === 200) finding('INTÉGRITÉ : closeOrder clôture toujours une commande VIERGE via API (correctif P1-a non effectif).');
+else check('P1-a corrigé : clôture d\'une commande incomplète REFUSÉE (CMD-06 serveur)', true, closeHack.body?.error?.slice(0, 70));
+// Assainissement de la commande factice
+await act(tokens.com, 'cancelOrLoseOrder', { orderId: ord3.id, statut: 'ANNULÉE', motifSortieAnticipee: 'Commande factice de test d\'intrusion (audit) — annulée.' });
 endPhase();
 
 // ══════════════════ PHASE 10 — VERROUS V2/V5 + SORTIES ANTICIPÉES ══════════════════
@@ -405,10 +415,10 @@ check('Annulation avec motif de sortie anticipée', annul.status === 200);
 const perd = await act(tokens.com, 'cancelOrLoseOrder', { orderId: ord3b.id, statut: 'PERDUE', motifSortieAnticipee: 'Salon reporté — client hors budget 2027.' });
 check('Perte avec motif journalisée', perd.status === 200);
 
-// Test négatif sécurité : encaissement négatif sur commande sortie anticipée (défense serveur)
+// Test négatif P1-b : encaissement négatif sur commande sortie anticipée → REFUS attendu (correctif)
 const negEnc = await act(tokens.compt, 'recordEncaissement', { commandeId: ord3b.id, montant: -1000000, mode: 'Espèces', typeImputation: 'À imputer' });
-if (negEnc.status === 200) finding('SÉCURITÉ : recordEncaissement accepte un montant NÉGATIF via API et même sur une commande PERDUE (aucune validation serveur du montant > 0 ni du statut).');
-else check('Encaissement négatif refusé par le serveur', true);
+if (negEnc.status === 200) finding('SÉCURITÉ : encaissement NÉGATIF toujours accepté (correctif P1-b non effectif).');
+else check('P1-b corrigé : encaissement négatif / commande sortie REFUSÉ', true, negEnc.body?.error?.slice(0, 70));
 endPhase();
 
 // ══════════════════ PHASE 11 — RH & PRESTATAIRES ══════════════════
@@ -489,17 +499,40 @@ check('Couverture d\'audit des 9 actions clés', missingAudit.length === 0, miss
 const phrase = audit.find((e: any) => e.action === 'ENCAISSEMENT_ENREGISTRE');
 check('Traçabilité « phrase naturelle » qui fait quoi/comment', !!phrase?.phraseNaturelle && /a enregistré un encaissement/.test(phrase.phraseNaturelle), phrase?.phraseNaturelle?.slice(0, 70));
 
+// P2 corrigé : les actions doivent désormais générer des notifications ciblées
 const notifs = (await api('/api/state', tokens.dir)).body.state.notifications;
-if (notifs.length === 0) finding('INERTIE : le centre de notifications n\'est JAMAIS alimenté par les actions (aucune notification générée automatiquement ; uniquement marquage de lecture).');
-else check(`Notifications générées (${notifs.length})`, true);
+if (notifs.length === 0) finding('INERTIE : le centre de notifications est toujours vide (correctif P2 non effectif).');
+else check(`P2 corrigé : notifications générées automatiquement (${notifs.length} pour la Direction)`, true, notifs.slice(0, 2).map((n: any) => n.titre).join(' · '));
 
 const markRead = await act(tokens.dir, 'markAllNotificationsRead');
 check('Marquage global des notifications lu (ne casse rien)', markRead.status === 200);
 
 const auditRh = (await api('/api/audit', tokens.rh));
 check('RBAC : journal d\'audit refusé au profil RH (403)', auditRh.status === 403);
-const trash = (await api('/api/state', tokens.admin)).body.state.trash;
-if (trash.length === 0 && !results.some(r => r.label.includes('corbeille'))) finding('INERTIE : la corbeille n\'est alimentée par aucune action (aucune suppression réelle d\'objet ; restoreTrashItem est un no-op).');
+
+// P3 corrigé : cycle complet corbeille (suppression → payload → restauration réelle)
+const binRes = await act(tokens.assist, 'addClient', { raisonSociale: 'Boulangerie Test Corbeille', secteur: 'Boulangerie', adresse: 'Matam', modePaiementHabituel: 'Espèces', conditionsCommerciales: '', segment: 'ponctuel', commercialReferent: logCom.user.nom, notesInternes: '', contacts: [{ id: 'CT-BIN', nom: 'M. Camara', fonction: 'Gérant', telephone: '620999888', email: 'b@btc.gn' }] });
+const binClient = binRes.body?.result;
+const delCli = await act(tokens.assist, 'deleteClient', { clientId: binClient.id });
+check('P3 corrigé : suppression client → corbeille 30 j', delCli.status === 200);
+const s13b = (await api('/api/state', tokens.admin)).body.state;
+const binItem = s13b.trash.find((t: any) => t.typeObjet === 'Client' && t.payloadJson?.id === binClient.id);
+check('Corbeille alimentée avec payload complet', !!binItem, binItem?.libelle);
+check('Client retiré du CRM après suppression', !s13b.clients.some((c: any) => c.id === binClient.id));
+const rest = await act(tokens.admin, 'restoreTrashItem', { trashId: binItem.id });
+check('Restauration réelle depuis la corbeille', rest.status === 200);
+const s13c = (await api('/api/state', tokens.admin)).body.state;
+check('Client restauré intégralement dans le CRM', s13c.clients.some((c: any) => c.id === binClient.id));
+
+// Garde-fou suppression : client avec commandes actives → refus ; deleteOrder → corbeille
+const binOrderRes = await act(tokens.com, 'createOrder', { clientId: binClient.id, serviceId: service.id, titre: 'Commande active de garde-fou', descriptionBesoin: '-', quantites: '1', delaiSouhaite: '31/12/2027', montantDevis: 500000, remisePourcent: 0 });
+const binOrder = binOrderRes.body?.result;
+const delGuard = await act(tokens.admin, 'deleteClient', { clientId: binClient.id });
+check('Suppression client avec commandes actives REFUSÉE', delGuard.status === 200 && delGuard.body?.toast?.type === 'error', delGuard.body?.error?.slice(0, 60));
+const delOrder = await act(tokens.admin, 'deleteOrder', { orderId: binOrder.id });
+check('deleteOrder : commande vierge → corbeille', delOrder.status === 200);
+const s13d = (await api('/api/state', tokens.admin)).body.state;
+check('Commande en corbeille avec payload complet', s13d.trash.some((t: any) => t.typeObjet === 'Commande' && t.payloadJson?.id === binOrder.id));
 endPhase();
 
 // ══════════════════ PHASE 14 — COHÉRENCE FINALE & FINANCES ══════════════════

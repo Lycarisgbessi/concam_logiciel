@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Bell, Check, Eye, FileText, Plus, Printer, Send, X } from 'lucide-react';
+import { AlertTriangle, Bell, Check, Eye, FileText, Plus, Printer, Send, Trash2, X } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { AGENCY_IDENTITY } from '../data/seedData';
 import type { CommercialDocument } from '../types/concam';
@@ -13,6 +13,7 @@ export const DocumentsModule: React.FC = () => {
     createCommercialDoc,
     updateDocumentStatus,
     relanceDocument,
+    deleteDocument,
     setOpenNewOrderWizard,
     showToast,
   } = useAppState();
@@ -252,6 +253,21 @@ export const DocumentsModule: React.FC = () => {
                           Relancer ({d.relancesEnvoyees})
                         </button>
                       )}
+                    {['directrice', 'administrateur', 'assistante', 'comptabilite'].includes(currentUser.role) && (
+                      <button
+                        type="button"
+                        title="Mettre à la corbeille (30 jours)"
+                        aria-label={`Mettre ${d.numero} à la corbeille`}
+                        onClick={() => {
+                          if (window.confirm(`Mettre le document ${d.numero} à la corbeille (restauration possible pendant 30 jours) ?`)) {
+                            deleteDocument(d.id);
+                          }
+                        }}
+                        className="inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 text-slate-400 hover:border-concam-red hover:text-concam-red hover:bg-concam-red-soft transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
                 ))
