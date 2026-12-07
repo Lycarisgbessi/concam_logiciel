@@ -162,12 +162,13 @@
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] RBAC : journal d'audit refusé au profil RH (403)
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] P3 corrigé : suppression client → corbeille 30 j
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Corbeille alimentée avec payload complet — Boulangerie Test Corbeille
-❌ [PHASE 13 · Administration, journal d'audit, notifications] Client retiré du CRM après suppression
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Client retiré du CRM après suppression
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Restauration réelle depuis la corbeille
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Client restauré intégralement dans le CRM
-❌ [PHASE 13 · Administration, journal d'audit, notifications] Suppression client avec commandes actives REFUSÉE — Suppression refusée : Boulangerie Test Corbeille a des comma
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Suppression client avec commandes actives REFUSÉE — Suppression refusée : Boulangerie Test Corbeille a des comma
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] deleteOrder : commande vierge → corbeille
 ✅ [PHASE 13 · Administration, journal d'audit, notifications] Commande en corbeille avec payload complet
+✅ [PHASE 13 · Administration, journal d'audit, notifications] Commande retirée du portefeuille après suppression
 
 ━━━ PHASE 14 · Cohérence financière finale ━━━
 ✅ [PHASE 14 · Cohérence financière finale] Reste à encaisser = 0 GNF (commande soldée) — 0
@@ -180,10 +181,6 @@
 ✅ [PHASE 14 · Cohérence financière finale] Portefeuille final cohérent : 1 clôturée, 1 annulée, 1 perdue — 1/2/1
 
 ════════════════════════════════════════════
-BILAN : 148 PASS / 2 FAIL — 150 contrôles
-
-Échecs :
-  ❌ [PHASE 13 · Administration, journal d'audit, notifications] Client retiré du CRM après suppression
-  ❌ [PHASE 13 · Administration, journal d'audit, notifications] Suppression client avec commandes actives REFUSÉE — Suppression refusée : Boulangerie Test Corbeille a des comma
+BILAN : 151 PASS / 0 FAIL — 151 contrôles
 
 Audit terminé.
