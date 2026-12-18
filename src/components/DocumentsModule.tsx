@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Bell, Check, Eye, FileText, Plus, Printer, Send, Trash2, X } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { AGENCY_IDENTITY } from '../data/seedData';
-import type { CommercialDocument } from '../types/concam';
+import type { CommercialDocument, UniteId } from '../types/concam';
 import { checkInvoiceQuoteCoherence, computeHTFromTTC, formatGNF } from '../utils/businessRules';
+import { getUniteForPole } from '../config/unites';
+import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
 
 export const DocumentsModule: React.FC = () => {
   const {
@@ -18,6 +20,13 @@ export const DocumentsModule: React.FC = () => {
     showToast,
   } = useAppState();
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
+
+  /** Compartiment d'un document : celui de sa commande liée, sinon Agence. */
+  const uniteDeDocument = (d: CommercialDocument): UniteId => {
+    const o = orders.find((x) => x.id === d.commandeId);
+    return o ? getUniteForPole(o.poleId) : 'agence';
+  };
   const [previewDoc, setPreviewDoc] = useState<CommercialDocument | null>(null);
   const [createModal, setCreateModal] = useState(false);
 
@@ -40,11 +49,23 @@ export const DocumentsModule: React.FC = () => {
 
   const filteredDocs = useMemo(
     () =>
-      documents.filter((d) =>
-        typeFilter === 'ALL' ? true : d.type === typeFilter
-      ),
-    [documents, typeFilter]
+      documents.filter((d) => {
+        const matchType = typeFilter === 'ALL' ? true : d.type === typeFilter;
+        const uniteDoc = uniteDeDocument(d);
+        const matchUnite = uniteScope === 'tous' || uniteDoc === uniteScope;
+        return matchType && matchUnite;
+      }),
+    [documents, typeFilter, uniteScope]
   );
+
+  const countsUnite = useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: documents.length };
+    for (const d of documents) {
+      const u = uniteDeDocument(d);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [documents]);
 
   const totalFilteredTTC = useMemo(
     () => filteredDocs.reduce((s, d) => s + d.montantTTC, 0),
@@ -127,37 +148,40 @@ export const DocumentsModule: React.FC = () => {
       </div>
 
       {/* Type Segmented Filter + Total */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
-          {[
-            { id: 'ALL', label: 'Tous' },
-            { id: 'DEVIS', label: 'Devis (DEV-)' },
-            { id: 'FACTURE', label: 'Factures (FAC-)' },
-            { id: 'FACTURE_ACOMPTE', label: 'Acomptes' },
-            { id: 'RECU', label: 'Reçus (REC-)' },
-            { id: 'BON_COMMANDE', label: 'Bons cmd' },
-            { id: 'BON_LIVRAISON', label: 'Livraisons' },
-            { id: 'CONTRAT', label: 'Contrats' },
-            { id: 'AVOIR', label: 'Avoirs' },
-            { id: 'BON_PARUTION', label: 'Parutions' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTypeFilter(t.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
-                typeFilter === t.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="text-xs text-slate-600 font-mono-num">
-          {filteredDocs.length} document(s) · Total TTC :{' '}
-          <strong className="text-slate-900">{formatGNF(totalFilteredTTC)}</strong>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={countsUnite} />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+            {[
+              { id: 'ALL', label: 'Tous' },
+              { id: 'DEVIS', label: 'Devis (DEV-)' },
+              { id: 'FACTURE', label: 'Factures (FAC-)' },
+              { id: 'FACTURE_ACOMPTE', label: 'Acomptes' },
+              { id: 'RECU', label: 'Reçus (REC-)' },
+              { id: 'BON_COMMANDE', label: 'Bons cmd' },
+              { id: 'BON_LIVRAISON', label: 'Livraisons' },
+              { id: 'CONTRAT', label: 'Contrats' },
+              { id: 'AVOIR', label: 'Avoirs' },
+              { id: 'BON_PARUTION', label: 'Parutions' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTypeFilter(t.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
+                  typeFilter === t.id
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="text-xs text-slate-600 font-mono-num">
+            {filteredDocs.length} document(s) · Total TTC :{' '}
+            <strong className="text-slate-900">{formatGNF(totalFilteredTTC)}</strong>
+          </div>
         </div>
       </div>
 
@@ -189,7 +213,10 @@ export const DocumentsModule: React.FC = () => {
                   <td className="py-3 px-4 font-mono-num font-bold text-[#033a5f] whitespace-nowrap">
                     {d.numero}
                   </td>
-                  <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{d.type}</td>
+                  <td className="py-3 px-3 text-slate-700 whitespace-nowrap">
+                    <UniteBadge unite={uniteDeDocument(d)} />
+                    <span className="block mt-0.5">{d.type}</span>
+                  </td>
                   <td className="py-3 px-3">
                     <p className="font-semibold text-slate-900">{d.clientNom}</p>
                     <p className="font-mono-num text-[11px] text-slate-500">{d.commandeId}</p>

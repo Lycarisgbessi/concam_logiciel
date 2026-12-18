@@ -39,7 +39,7 @@ import type {
   UserRole,
   VlxTransaction,
 } from '../types/concam.ts';
-import { getUniteForRole, isRoleAgence, UNITES } from '../config/unites.ts';
+import { getUniteForPole, getUniteForRole, isRoleAgence, UNITES } from '../config/unites.ts';
 import {
   INITIAL_AGENDA,
   INITIAL_AUDIT_LOG,
@@ -2334,6 +2334,7 @@ export function executeAppAction(
         ...payload,
         id,
         codeDrive: `EMPLOYE_${num}_${slug}`,
+        unite: payload.unite ?? getUniteForPole(payload.poleId),
         piecesDossier: payload.piecesDossier || [`Contrat ${payload.typeContrat}`],
         actif: true,
       };

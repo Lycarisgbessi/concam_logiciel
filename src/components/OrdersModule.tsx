@@ -8,6 +8,9 @@ import {
 } from '../utils/businessRules';
 import { OrderDetailView } from './OrderDetailView';
 import { OrderStatusBadge } from './StatusBadge';
+import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
+import { getUniteForPole } from '../config/unites';
+import type { UniteId } from '../types/concam';
 
 export const OrdersModule: React.FC = () => {
   const {
@@ -20,22 +23,35 @@ export const OrdersModule: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
 
   const visibleOrders = useMemo(() => filterOrdersByRLS(orders, currentUser), [orders, currentUser]);
+
+  const uniteDe = (o: (typeof orders)[number]): UniteId => getUniteForPole(o.poleId);
+
+  const counts = useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: visibleOrders.length };
+    for (const o of visibleOrders) {
+      const u = uniteDe(o);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [visibleOrders]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return visibleOrders.filter((o) => {
       const matchStatus = statusFilter === 'ALL' || o.statut === statusFilter;
+      const matchUnite = uniteScope === 'tous' || uniteDe(o) === uniteScope;
       const matchQuery =
         !q ||
         o.id.toLowerCase().includes(q) ||
         o.titre.toLowerCase().includes(q) ||
         o.clientNom.toLowerCase().includes(q) ||
         o.poleLabel.toLowerCase().includes(q);
-      return matchStatus && matchQuery;
+      return matchStatus && matchUnite && matchQuery;
     });
-  }, [visibleOrders, query, statusFilter]);
+  }, [visibleOrders, query, statusFilter, uniteScope]);
 
   if (selectedOrderId) {
     return (
@@ -74,33 +90,36 @@ export const OrdersModule: React.FC = () => {
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer par référence CMD-..., client, pôle ou intitulé..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-concam-sky"
-          />
-        </div>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={counts} />
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtrer par référence CMD-..., client, pôle ou intitulé..."
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-concam-sky"
+            />
+          </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
-          {['ALL', 'EN VALIDATION', 'PRÊTE À EXÉCUTER', 'EN EXÉCUTION', 'À CONFIRMER', 'LIVRÉE', 'CLÔTURÉE'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                statusFilter === st
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {st === 'ALL' ? 'Toutes' : st}
-            </button>
-          ))}
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+            {['ALL', 'EN VALIDATION', 'PRÊTE À EXÉCUTER', 'EN EXÉCUTION', 'À CONFIRMER', 'LIVRÉE', 'CLÔTURÉE'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  statusFilter === st
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {st === 'ALL' ? 'Toutes' : st}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -141,7 +160,10 @@ export const OrdersModule: React.FC = () => {
                           {o.clientNom} · {o.serviceNom}
                         </p>
                       </td>
-                      <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{o.poleLabel}</td>
+                      <td className="py-3 px-3 text-slate-700 whitespace-nowrap">
+                        <UniteBadge unite={uniteDe(o)} />
+                        <span className="block text-[11px] mt-0.5">{o.poleLabel}</span>
+                      </td>
                       <td className="py-3 px-3">
                         <OrderStatusBadge statut={o.statut} derogationActive={o.derogationActive} />
                       </td>

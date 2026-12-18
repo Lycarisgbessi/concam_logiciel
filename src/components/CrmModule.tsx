@@ -14,13 +14,15 @@ import {
   X,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
-import type { Client, ClientSegment, PaymentMethod } from '../types/concam';
+import type { Client, ClientSegment, PaymentMethod, UniteId } from '../types/concam';
 import {
   calculateExecutionRate,
   computeDispatchedProjectFinance,
   findPotentialClientDuplicates,
   formatGNF,
 } from '../utils/businessRules';
+import { getUniteForPole } from '../config/unites';
+import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
 import { OrderStatusBadge } from './StatusBadge';
 
 export const CrmModule: React.FC = () => {
@@ -46,6 +48,18 @@ export const CrmModule: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [segmentFilter, setSegmentFilter] = useState<'ALL' | ClientSegment>('ALL');
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
+
+  /** Compartiment de suivi d'un client : celui de sa dernière commande (Agence si aucune). */
+  const uniteDeClient = React.useCallback(
+    (c: Client): UniteId => {
+      const cOrders = orders
+        .filter((o) => o.clientId === c.id)
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      return cOrders[0] ? getUniteForPole(cOrders[0].poleId) : 'agence';
+    },
+    [orders]
+  );
 
   // New Client Modal
   const [newClientModal, setNewClientModal] = useState(false);
@@ -125,15 +139,16 @@ export const CrmModule: React.FC = () => {
     const q = query.trim().toLowerCase();
     return clients.filter((c) => {
       const matchSeg = segmentFilter === 'ALL' || c.segment === segmentFilter;
+      const matchUnite = uniteScope === 'tous' || uniteDeClient(c) === uniteScope;
       const matchQuery =
         !q ||
         c.raisonSociale.toLowerCase().includes(q) ||
         (c.sigle && c.sigle.toLowerCase().includes(q)) ||
         c.secteur.toLowerCase().includes(q) ||
         c.contacts.some((ct) => ct.nom.toLowerCase().includes(q) || ct.telephone.includes(q));
-      return matchSeg && matchQuery;
+      return matchSeg && matchUnite && matchQuery;
     });
-  }, [clients, query, segmentFilter]);
+  }, [clients, query, segmentFilter, uniteScope, orders]);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
 
@@ -494,38 +509,52 @@ export const CrmModule: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher par nom, secteur, contact ou téléphone..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-concam-sky"
-          />
-        </div>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <UniteScopeFilter
+          value={uniteScope}
+          onChange={setUniteScope}
+          counts={useMemo(() => {
+            const c: Partial<Record<UniteScope, number>> = { tous: clients.length };
+            for (const cl of clients) {
+              const u = uniteDeClient(cl);
+              c[u] = (c[u] ?? 0) + 1;
+            }
+            return c;
+          }, [clients, uniteDeClient])}
+        />
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Rechercher par nom, secteur, contact ou téléphone..."
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-concam-sky"
+            />
+          </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
-          {[
-            { id: 'ALL', label: 'Tous' },
-            { id: 'recurrent', label: 'Clients récurrents' },
-            { id: 'ponctuel', label: 'Ponctuels' },
-            { id: 'prospect', label: 'Prospects' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSegmentFilter(tab.id as typeof segmentFilter)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                segmentFilter === tab.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+            {[
+              { id: 'ALL', label: 'Tous' },
+              { id: 'recurrent', label: 'Clients récurrents' },
+              { id: 'ponctuel', label: 'Ponctuels' },
+              { id: 'prospect', label: 'Prospects' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSegmentFilter(tab.id as typeof segmentFilter)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  segmentFilter === tab.id
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -564,8 +593,9 @@ export const CrmModule: React.FC = () => {
                         <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         {c.raisonSociale}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {c.secteur} · {c.commercialReferent}
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <UniteBadge unite={uniteDeClient(c)} />
+                        <span>{c.secteur} · {c.commercialReferent}</span>
                       </div>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">

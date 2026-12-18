@@ -9,13 +9,15 @@ import {
   X,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
-import type { Employee, PoleId } from '../types/concam';
+import type { Employee, PoleId, UniteId } from '../types/concam';
 import { formatGNF, getDaysUntilDate } from '../utils/businessRules';
+import { getUniteForPole } from '../config/unites';
+import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
 
 export const RhModule: React.FC = () => {
   const {
     currentUser,
-    employees,
+    employees: rawEmployees,
     providers,
     missions,
     orders,
@@ -27,6 +29,22 @@ export const RhModule: React.FC = () => {
     generateEmployeeContract,
     showToast,
   } = useAppState();
+
+  // ═══ Segmentation par compartiment : organigramme condensé ↔ unité ═══
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
+  const uniteDeEmployee = (e: Employee): UniteId => (e.unite as UniteId) ?? getUniteForPole(e.poleId);
+  const employees = React.useMemo(
+    () => rawEmployees.filter((e) => uniteScope === 'tous' || uniteDeEmployee(e) === uniteScope),
+    [rawEmployees, uniteScope]
+  );
+  const countsUnite = React.useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: rawEmployees.length };
+    for (const e of rawEmployees) {
+      const u = uniteDeEmployee(e);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [rawEmployees]);
 
   const [tab, setTab] = useState<'employes' | 'prestataires'>('employes');
   const [missionModal, setMissionModal] = useState(false);
@@ -95,6 +113,7 @@ export const RhModule: React.FC = () => {
       poste: ePoste.trim(),
       poleId: ePoleId,
       poleLabel: POLE_LABELS[ePoleId],
+      unite: getUniteForPole(ePoleId),
       typeContrat: eContrat,
       dateEntree: new Date().toLocaleDateString('fr-FR'),
       salaireBaseGNF: Number(eSalaire) || 0,
@@ -193,6 +212,14 @@ export const RhModule: React.FC = () => {
         </div>
       )}
 
+      {/* Segmentation de l'organigramme par compartiment */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4">
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={countsUnite} />
+        <p className="text-[11px] text-slate-500 mt-2">
+          Organigramme segmenté : chaque collaborateur est rattaché à son compartiment (Agence, Production, Média, Nettoyage, Vente-Loc.) selon son pôle.
+        </p>
+      </div>
+
       {/* Tabs */}
       <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
         <button
@@ -251,7 +278,10 @@ export const RhModule: React.FC = () => {
                           <p className="font-semibold text-slate-900">{e.nom}</p>
                           <p className="text-[11px] text-slate-500">{e.poste}</p>
                         </td>
-                        <td className="py-3 px-3 text-slate-700">{e.poleLabel}</td>
+                        <td className="py-3 px-3 text-slate-700 whitespace-nowrap">
+                          <UniteBadge unite={uniteDeEmployee(e)} />
+                          <span className="block text-[11px] mt-0.5">{e.poleLabel}</span>
+                        </td>
                         <td className="py-3 px-3">
                           <span className="font-semibold text-slate-800">{e.typeContrat}</span>
                           {e.dateEcheance && (

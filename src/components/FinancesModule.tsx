@@ -28,6 +28,7 @@ import type {
   ExpenseNature,
   PaymentMethod,
   RecurringChargeTemplate,
+  UniteId,
 } from '../types/concam';
 import {
   computeDispatchedProjectFinance,
@@ -39,6 +40,8 @@ import {
   getTotalAllocatedToProjects,
   inferExpenseNature,
 } from '../utils/businessRules';
+import { getUniteForPole } from '../config/unites';
+import { UniteScopeFilter, type UniteScope } from './UniteScopeFilter';
 import { DispatchDepenseModal, NewDepenseModal } from './FinancesExpenseModals';
 
 type FinanceTab = 'vue' | 'depenses' | 'projets' | 'journal';
@@ -56,9 +59,9 @@ export const FinancesModule: React.FC = () => {
   const {
     currentUser,
     orders,
-    encaissements,
-    depenses,
-    recurringCharges,
+    encaissements: rawEncaissements,
+    depenses: rawDepenses,
+    recurringCharges: rawRecurringCharges,
     employees,
     missions,
     stockMovements,
@@ -85,6 +88,53 @@ export const FinancesModule: React.FC = () => {
   } = useAppState();
 
   const [tab, setTab] = useState<FinanceTab>('vue');
+
+  // ═══ Segmentation par compartiment : la finance est la confluence des unités ═══
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
+  const orderUnite = React.useCallback(
+    (commandeId?: string): UniteId => {
+      const o = orders.find((x) => x.id === commandeId);
+      return o ? getUniteForPole(o.poleId) : 'agence';
+    },
+    [orders]
+  );
+  const uniteDeEnc = (e: Encaissement): UniteId => orderUnite(e.commandeId);
+  const uniteDeDep = (d: Depense): UniteId => {
+    if (d.allocations && d.allocations.length > 0) return orderUnite(d.allocations[0].commandeId);
+    return orderUnite(d.commandeId);
+  };
+  const encaissements = useMemo(
+    () => rawEncaissements.filter((e) => uniteScope === 'tous' || uniteDeEnc(e) === uniteScope),
+    [rawEncaissements, uniteScope, orderUnite]
+  );
+  const depenses = useMemo(
+    () => rawDepenses.filter((d) => uniteScope === 'tous' || uniteDeDep(d) === uniteScope),
+    [rawDepenses, uniteScope, orderUnite]
+  );
+  const recurringCharges = useMemo(
+    () => (uniteScope === 'tous' || uniteScope === 'agence' ? rawRecurringCharges : []),
+    [rawRecurringCharges, uniteScope]
+  );
+  const countsUnite = useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: rawEncaissements.length + rawDepenses.length };
+    for (const e of rawEncaissements) {
+      const u = uniteDeEnc(e);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    for (const d of rawDepenses) {
+      const u = uniteDeDep(d);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [rawEncaissements, rawDepenses, orderUnite]);
+  const repartitionUnites = useMemo(() => {
+    const unitList: UniteId[] = ['agence', 'production', 'media', 'nettoyage', 'vente_location'];
+    return unitList.map((u) => {
+      const enc = rawEncaissements.filter((e) => uniteDeEnc(e) === u).reduce((s, e) => s + e.montant, 0);
+      const dep = rawDepenses.filter((d) => uniteDeDep(d) === u).reduce((s, d) => s + d.montantReel, 0);
+      return { unite: u, enc, dep };
+    });
+  }, [rawEncaissements, rawDepenses, orderUnite]);
   const [natureFilter, setNatureFilter] = useState<NatureFilter>('TOUTES');
   const [depSearch, setDepSearch] = useState('');
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
@@ -592,6 +642,28 @@ export const FinancesModule: React.FC = () => {
             Revenus − (Dépenses dispatchées + Prestataires + Matières)
           </p>
         </div>
+      </div>
+
+      {/* Segmentation par compartiment + répartition (confluence des unités) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={countsUnite} />
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {repartitionUnites.map((r) => {
+            const meta = r.unite === 'agence' ? { court: 'Agence', couleur: '#033a5f' } : ({ court: r.unite === 'production' ? 'Production' : r.unite === 'media' ? 'Média' : r.unite === 'nettoyage' ? 'Nettoyage' : 'Vente-Loc.', couleur: r.unite === 'production' ? '#e76600' : r.unite === 'media' ? '#1995eb' : r.unite === 'nettoyage' ? '#0e9553' : '#7a1096' } as const);
+            return (
+              <div key={r.unite} className="border border-slate-100 rounded-lg px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wide flex items-center gap-1" style={{ color: meta.couleur }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.couleur }} />
+                  {meta.court}
+                </p>
+                <p className="text-xs mt-1 font-mono-num"><span className="text-emerald-700 font-semibold">+{formatGNF(r.enc)}</span> <span className="text-slate-400">/</span> <span className="text-rose-700 font-semibold">−{formatGNF(r.dep)}</span></p>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-slate-500">
+          La section finance est la confluence de toutes les unités : chaque ligne est rattachée à son compartiment via la commande liée. Vue condensée = tous les compartiments.
+        </p>
       </div>
 
       {/* Main 4 Sub-tabs */}

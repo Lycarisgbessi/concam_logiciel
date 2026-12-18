@@ -9,15 +9,16 @@ import {
   X,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
-import type { InventoryCycle, StockArticle, StockMovement } from '../types/concam';
+import type { InventoryCycle, StockArticle, StockMovement, UniteId } from '../types/concam';
 import { formatGNF } from '../utils/businessRules';
+import { UniteScopeFilter, type UniteScope } from './UniteScopeFilter';
 
 export const StocksModule: React.FC = () => {
   const {
     currentUser,
-    stockArticles,
-    stockMovements,
-    inventories,
+    stockArticles: rawStockArticles,
+    stockMovements: rawStockMovements,
+    inventories: rawInventories,
     orders,
     addStockArticle,
     recordStockMovement,
@@ -25,6 +26,30 @@ export const StocksModule: React.FC = () => {
     submitInventoryCount,
     validateInventorySession,
   } = useAppState();
+
+  // ═══ Segmentation par compartiment : vue condensée ↔ unité précise ═══
+  const [uniteScope, setUniteScope] = useState<UniteScope>('tous');
+  const compartimentDe = (compartiment?: UniteId): UniteId => compartiment ?? 'production';
+  const stockArticles = useMemo(
+    () => rawStockArticles.filter((a) => uniteScope === 'tous' || compartimentDe(a.compartiment) === uniteScope),
+    [rawStockArticles, uniteScope]
+  );
+  const stockMovements = useMemo(
+    () => rawStockMovements.filter((m) => uniteScope === 'tous' || compartimentDe(m.compartiment) === uniteScope),
+    [rawStockMovements, uniteScope]
+  );
+  const inventories = useMemo(
+    () => rawInventories.filter((i) => uniteScope === 'tous' || compartimentDe(i.compartiment) === uniteScope),
+    [rawInventories, uniteScope]
+  );
+  const countsUnite = useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: rawStockArticles.length };
+    for (const a of rawStockArticles) {
+      const u = compartimentDe(a.compartiment);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [rawStockArticles]);
 
   const [tab, setTab] = useState<'catalogue' | 'mouvements' | 'inventaires'>('catalogue');
   const [moveModal, setMoveModal] = useState(false);
@@ -154,6 +179,14 @@ export const StocksModule: React.FC = () => {
             Enregistrer entrée / sortie
           </button>
         </div>
+      </div>
+
+      {/* Segmentation par compartiment */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4">
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={countsUnite} />
+        <p className="text-[11px] text-slate-500 mt-2">
+          Les stocks sont cloisonnés par unité : Production (matières premières), Nettoyage (produits), Vente-Loc. — basculez vers la vue condensée pour tout voir.
+        </p>
       </div>
 
       {/* KPIs */}

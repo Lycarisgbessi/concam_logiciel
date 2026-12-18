@@ -382,6 +382,8 @@ export interface Employee {
   poste: string;
   poleId: PoleId;
   poleLabel: string;
+  /** Compartiment de rattachement (organigramme segmenté). */
+  unite?: UniteId;
   typeContrat: 'CDI' | 'CDD' | 'Période d\'essai';
   dateEntree: string;
   dateEcheance?: string;
