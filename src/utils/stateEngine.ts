@@ -2,6 +2,8 @@ import type {
   AgendaEvent,
   AppNotification,
   AuditEntry,
+  CatalogueItem,
+  CaisseMouvement,
   Client,
   ClientRevision,
   CommercialDocument,
@@ -10,12 +12,17 @@ import type {
   Depense,
   Employee,
   Encaissement,
+  Equipement,
   ExpenseAllocation,
   ExpenseNature,
   InventoryCycle,
   InventorySession,
   JalonCode,
   MailRecord,
+  MediaParution,
+  MediaVente,
+  MessageInterne,
+  NettoyageMission,
   Order,
   PaymentMethod,
   PendingApproval,
@@ -26,9 +33,13 @@ import type {
   ServiceFamily,
   StockArticle,
   StockMovement,
+  UniteId,
+  UniteProjet,
   UserAccount,
   UserRole,
+  VlxTransaction,
 } from '../types/concam.ts';
+import { getUniteForRole, isRoleAgence, UNITES } from '../config/unites.ts';
 import {
   INITIAL_AGENDA,
   INITIAL_AUDIT_LOG,
@@ -97,6 +108,16 @@ export interface AppDataSnapshot {
   auditLog: AuditEntry[];
   notifications: AppNotification[];
   trash: DeletedItem[];
+  // ═══ Compartiments (unités opérationnelles) ═══
+  caisse: CaisseMouvement[];
+  parutions: MediaParution[];
+  mediaVentes: MediaVente[];
+  missionsNettoyage: NettoyageMission[];
+  equipements: Equipement[];
+  catalogue: CatalogueItem[];
+  transactions: VlxTransaction[];
+  uniteProjets: UniteProjet[];
+  messages: MessageInterne[];
 }
 
 export function createDefaultSnapshot(includeSeedUsers = true): AppDataSnapshot {
@@ -129,6 +150,15 @@ export function createDefaultSnapshot(includeSeedUsers = true): AppDataSnapshot 
     auditLog: [...INITIAL_AUDIT_LOG],
     notifications: [...INITIAL_NOTIFICATIONS],
     trash: [...INITIAL_TRASH],
+    caisse: [],
+    parutions: [],
+    mediaVentes: [],
+    missionsNettoyage: [],
+    equipements: [],
+    catalogue: [],
+    transactions: [],
+    uniteProjets: [],
+    messages: [],
   };
 }
 
@@ -189,6 +219,22 @@ export type AppActionName =
   | 'deleteDocument'
   | 'deleteTask'
   | 'restoreTrashItem'
+  // ═══ Compartiments — unités opérationnelles ═══
+  | 'addCaisseMouvement'
+  | 'addMediaParution'
+  | 'advanceMediaParution'
+  | 'addMediaVente'
+  | 'addNettoyageMission'
+  | 'advanceNettoyageMission'
+  | 'addEquipement'
+  | 'reformerEquipement'
+  | 'addCatalogueItem'
+  | 'addVlxTransaction'
+  | 'returnLocation'
+  | 'addUniteProjet'
+  | 'updateUniteProjet'
+  | 'sendMessage'
+  | 'markMessageRead'
   | 'markAllNotificationsRead'
   | 'markNotificationRead'
   | 'resetAllData';
@@ -215,6 +261,10 @@ const ALL_ROLES: UserRole[] = [
   'executant',
   'comptabilite',
   'rh',
+  'resp_media',
+  'resp_nettoyage',
+  'resp_vente',
+  'operateur',
 ];
 
 const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
@@ -227,6 +277,23 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   deleteDocument: ['directrice', 'administrateur', 'assistante', 'comptabilite'],
   deleteTask: ['directrice', 'administrateur', 'assistante'],
   restoreTrashItem: ['directrice', 'administrateur'],
+
+  // ═══ Compartiments — unités opérationnelles ═══
+  addCaisseMouvement: ['directrice', 'administrateur', 'comptabilite', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
+  addMediaParution: ['directrice', 'administrateur', 'resp_media'],
+  advanceMediaParution: ['directrice', 'administrateur', 'resp_media', 'comptabilite'],
+  addMediaVente: ['directrice', 'administrateur', 'resp_media'],
+  addNettoyageMission: ['directrice', 'administrateur', 'resp_nettoyage'],
+  advanceNettoyageMission: ['directrice', 'administrateur', 'resp_nettoyage', 'comptabilite'],
+  addEquipement: ['directrice', 'administrateur', 'resp_nettoyage', 'chef_pole', 'resp_media', 'resp_vente'],
+  reformerEquipement: ['directrice', 'administrateur', 'resp_nettoyage', 'chef_pole', 'resp_media', 'resp_vente'],
+  addCatalogueItem: ['directrice', 'administrateur', 'resp_vente'],
+  addVlxTransaction: ['directrice', 'administrateur', 'resp_vente'],
+  returnLocation: ['directrice', 'administrateur', 'resp_vente'],
+  addUniteProjet: ['directrice', 'administrateur', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
+  updateUniteProjet: ['directrice', 'administrateur', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
+  sendMessage: ['directrice', 'administrateur', 'assistante', 'commercial', 'comptabilite', 'rh', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
+  markMessageRead: ['directrice', 'administrateur', 'assistante', 'commercial', 'comptabilite', 'rh', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
   resetAllData: ['directrice', 'administrateur'],
 
   addClient: ['directrice', 'administrateur', 'assistante', 'commercial'],
@@ -264,10 +331,10 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   updateDocumentStatus: ['directrice', 'assistante', 'commercial', 'comptabilite'],
   relanceDocument: ['directrice', 'assistante', 'commercial', 'comptabilite'],
 
-  addStockArticle: ['directrice', 'assistante', 'comptabilite', 'chef_pole'],
-  recordStockMovement: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant'],
-  generateInventorySession: ['directrice', 'assistante', 'comptabilite', 'chef_pole'],
-  submitInventoryCount: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant'],
+  addStockArticle: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
+  recordStockMovement: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
+  generateInventorySession: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
+  submitInventoryCount: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
   validateInventorySession: ['directrice', 'comptabilite'],
 
   addEmployee: ['directrice', 'rh'],
@@ -292,6 +359,17 @@ export function isActionAllowedForRole(role: UserRole, action: AppActionName): b
   const allowed = ACTION_ROLE_MATRIX[action];
   if (!allowed) return false;
   return allowed.includes(role);
+}
+
+/** Unité d'un utilisateur : champ explicite sinon déduite du rôle. */
+export function getUniteOfUser(user: UserAccount): UniteId {
+  return user.unite ?? getUniteForRole(user.role);
+}
+
+/** Un acteur non-agence n'agit que dans sa propre unité (cloisonnement par compartiment). */
+export function assertUniteScope(actor: UserAccount, unite: UniteId): boolean {
+  if (isRoleAgence(actor.role)) return true;
+  return getUniteOfUser(actor) === unite;
 }
 
 export function filterStateForUser(snapshot: AppDataSnapshot, user: UserAccount): AppDataSnapshot {
@@ -354,6 +432,38 @@ export function filterStateForUser(snapshot: AppDataSnapshot, user: UserAccount)
 
   const visibleAuditLog = canViewAdmin || user.role === 'directrice' ? snapshot.auditLog : [];
 
+  // ═══ Cloisonnement par compartiment : chaque unité ne voit que ses données ═══
+  const uniteOfUser = getUniteOfUser(user);
+  const seesAllUnits = isRoleAgence(user.role);
+  const scopeByCompartiment = <T extends { compartiment?: UniteId }>(rows: T[]): T[] =>
+    seesAllUnits ? rows : rows.filter((r) => (r.compartiment ?? 'production') === uniteOfUser);
+  const scopeByUnite = <T extends { unite: UniteId }>(rows: T[]): T[] =>
+    seesAllUnits ? rows : rows.filter((r) => r.unite === uniteOfUser);
+  const isUnite = (u: UniteId) => seesAllUnits || uniteOfUser === u;
+
+  const visibleCaisse = scopeByUnite(snapshot.caisse);
+  const visibleStockArticles = scopeByCompartiment(snapshot.stockArticles);
+  const visibleStockMovements = scopeByCompartiment(snapshot.stockMovements);
+  const visibleInventories = scopeByCompartiment(snapshot.inventories);
+  const visibleEquipements = scopeByUnite(snapshot.equipements);
+  const visibleParutions = isUnite('media') ? snapshot.parutions : [];
+  const visibleMediaVentes = isUnite('media') ? snapshot.mediaVentes : [];
+  const visibleMissions = isUnite('nettoyage') ? snapshot.missionsNettoyage : [];
+  const visibleCatalogue = isUnite('vente_location') ? snapshot.catalogue : [];
+  const visibleTransactions = isUnite('vente_location') ? snapshot.transactions : [];
+  const visibleUniteProjets = seesAllUnits
+    ? snapshot.uniteProjets
+    : snapshot.uniteProjets.filter((p) => p.unite === uniteOfUser);
+  const visibleMessages = seesAllUnits
+    ? snapshot.messages
+    : snapshot.messages.filter(
+        (m) =>
+          m.deNom === user.nom ||
+          m.versNom === user.nom ||
+          m.versUnite === uniteOfUser ||
+          m.versUnite === 'toutes'
+      );
+
   return {
     users: safeUsers,
     driveUsedMb: snapshot.driveUsedMb,
@@ -364,9 +474,9 @@ export function filterStateForUser(snapshot: AppDataSnapshot, user: UserAccount)
     encaissements: canViewFinances ? snapshot.encaissements : [],
     depenses: canViewFinances ? snapshot.depenses : [],
     recurringCharges: canViewFinances ? snapshot.recurringCharges : [],
-    stockArticles: canViewStocks ? snapshot.stockArticles : [],
-    stockMovements: canViewStocks ? snapshot.stockMovements : [],
-    inventories: canViewStocks ? snapshot.inventories : [],
+    stockArticles: canViewStocks ? visibleStockArticles : [],
+    stockMovements: canViewStocks ? visibleStockMovements : [],
+    inventories: canViewStocks ? visibleInventories : [],
     employees: visibleEmployees,
     providers: canViewRh || canViewAssistante || canViewFinances ? snapshot.providers : [],
     missions: canViewRh || canViewFinances ? snapshot.missions : [],
@@ -378,6 +488,15 @@ export function filterStateForUser(snapshot: AppDataSnapshot, user: UserAccount)
     auditLog: visibleAuditLog,
     notifications: snapshot.notifications.filter((n) => n.rolesCibles.includes(user.role)),
     trash: canViewAdmin ? snapshot.trash : [],
+    caisse: visibleCaisse,
+    parutions: visibleParutions,
+    mediaVentes: visibleMediaVentes,
+    missionsNettoyage: visibleMissions,
+    equipements: visibleEquipements,
+    catalogue: visibleCatalogue,
+    transactions: visibleTransactions,
+    uniteProjets: visibleUniteProjets,
+    messages: visibleMessages,
   };
 }
 
@@ -649,7 +768,7 @@ export function executeAppAction(
         return {
           nextState: state,
           result: null,
-          toast: { text: 'Veuillez d’abord créer ou sélectionner un client avant d’enregistrer une commande.', type: 'error' },
+          toast: { text: 'Veuillez d\'abord créer ou sélectionner un client avant d\'enregistrer une commande.', type: 'error' },
         };
       }
       const orderId = getNextSequentialCode('CMD-2026-', state.orders.map((o) => o.id), 1, 4);
@@ -942,7 +1061,7 @@ export function executeAppAction(
         return {
           nextState: state,
           result: false,
-          toast: { text: 'Validez d’abord les jalons obligatoires (ou demandez une dérogation) avant de pointer l’exécution.', type: 'error' },
+          toast: { text: 'Validez d\'abord les jalons obligatoires (ou demandez une dérogation) avant de pointer l\'exécution.', type: 'error' },
         };
       }
       const toggledStep = order.etapesExecution.find((st) => st.id === stepId);
@@ -1029,7 +1148,7 @@ export function executeAppAction(
         `Le ${today}, ${actor.nom} a ajouté une étape de contrôle « ${clean} » sur ${orderId}.`,
         { commandeId: orderId }
       );
-      return { nextState: next, result: true, toast: { text: `Étape « ${clean} » ajoutée au suivi d’exécution.`, type: 'success' } };
+      return { nextState: next, result: true, toast: { text: `Étape « ${clean} » ajoutée au suivi d'exécution.`, type: 'success' } };
     }
 
     case 'confirmQualityAndDelivery': {
@@ -1041,7 +1160,7 @@ export function executeAppAction(
         return {
           nextState: state,
           result: false,
-          toast: { text: 'Veuillez confirmer toutes les étapes d’exécution et de contrôle (100 %) avant de valider la livraison.', type: 'error' },
+          toast: { text: 'Veuillez confirmer toutes les étapes d\'exécution et de contrôle (100 %) avant de valider la livraison.', type: 'error' },
         };
       }
       const orders = state.orders.map((o) =>
@@ -2043,12 +2162,13 @@ export function executeAppAction(
 
     case 'addStockArticle': {
       const id = getNextSequentialCode('STK-', state.stockArticles.map((a) => a.id), 1, 2);
-      const created: StockArticle = { ...payload, id };
+      const compartiment = (payload.compartiment as UniteId | undefined) || getUniteOfUser(actor);
+      const created: StockArticle = { ...payload, id, compartiment };
       const next = withAudit(
         { ...state, stockArticles: [created, ...state.stockArticles] },
         'STOCK_ARTICLE_CREE',
         created.reference,
-        `Le ${today}, ${actor.nom} a créé l’article de stock « ${created.designation} » (${created.reference}).`
+        `Le ${today}, ${actor.nom} a créé l'article de stock « ${created.designation} » (${created.reference}) — compartiment ${compartiment}.`
       );
       return { nextState: next, result: created, toast: { text: `Article ${created.designation} ajouté au catalogue stock.`, type: 'success' } };
     }
@@ -2081,6 +2201,7 @@ export function executeAppAction(
       const stockMovements: StockMovement[] = [
         {
           id: `MV-${ts}`,
+          compartiment: (article.compartiment ?? 'production') as UniteId,
           articleId: article.id,
           articleNom: article.designation,
           type,
@@ -2125,14 +2246,19 @@ export function executeAppAction(
 
     case 'generateInventorySession': {
       const cycle = payload.cycle as InventoryCycle;
-      const articlesForCycle =
-        cycle === 'Trimestriel' ? state.stockArticles : state.stockArticles.filter((a) => a.cycleInventaire === cycle);
+      const compartiment = (payload.compartiment as UniteId | undefined) || getUniteOfUser(actor);
+      const articlesForCycle = state.stockArticles.filter(
+        (a) =>
+          ((a.compartiment ?? 'production') as UniteId) === compartiment &&
+          (cycle === 'Trimestriel' || a.cycleInventaire === cycle)
+      );
       if (articlesForCycle.length === 0) {
         return { nextState: state, result: null, toast: { text: `Aucun article configuré sur le cycle ${cycle}.`, type: 'warning' } };
       }
       const code = getNextSequentialCode('INV-2026-', state.inventories.map((i) => i.id), 1207, 4);
       const session: InventorySession = {
         id: code,
+        compartiment,
         cycle,
         date: today,
         statut: 'En cours',
@@ -2588,6 +2714,503 @@ export function executeAppAction(
       };
     }
 
+    // ══════════════════ COMPARTIMENTS — UNITÉS OPÉRATIONNELLES ══════════════════
+
+    case 'addCaisseMouvement': {
+      const unite = payload.unite as UniteId;
+      const type = payload.type as 'Entrée' | 'Sortie';
+      const montant = Number(payload.montant);
+      if (!assertUniteScope(actor, unite)) {
+        const errorMessage = 'Cloisonnement : vous ne pouvez gérer que la caisse de votre unité.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      if (!Number.isFinite(montant) || montant <= 0) {
+        const errorMessage = 'Montant de caisse invalide (doit être strictement positif).';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const prefix = `REC-${unite === 'production' ? 'PROD' : unite === 'media' ? 'MED' : unite === 'nettoyage' ? 'NET' : 'VL'}-`;
+      const recuNumero = getNextSequentialCode(prefix, state.caisse.map((c) => c.recuNumero), 1, 4);
+      const mouvement: CaisseMouvement = {
+        id: `CSH-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        unite,
+        type,
+        motif: String(payload.motif || (type === 'Entrée' ? 'Entrée diverse' : 'Sortie diverse')),
+        categorie: payload.categorie,
+        montant,
+        mode: payload.mode || 'Espèces',
+        reference: payload.reference,
+        recuNumero,
+        pieceNom: payload.pieceNom,
+        commandeId: payload.commandeId,
+        auteur: actor.nom,
+        date: today,
+      };
+      const notifBase = { ...state, caisse: [mouvement, ...state.caisse] };
+      const next = withAudit(
+        type === 'Sortie' && montant >= 2000000
+          ? withNotifs(notifBase, [
+              {
+                titre: `Sortie de caisse importante — ${unite}`,
+                message: `${actor.nom} a enregistré une sortie de ${formatGNF(montant)} : ${mouvement.motif} (reçu ${recuNumero}).`,
+                type: 'paiement' as const,
+                rolesCibles: ['directrice' as const, 'comptabilite' as const],
+              },
+            ])
+          : notifBase,
+        'CAISSE_MOUVEMENT',
+        recuNumero,
+        `Le ${today}, ${actor.nom} a enregistré une ${type.toLowerCase()} de caisse de ${formatGNF(montant)} (${unite}) : ${mouvement.motif} — reçu ${recuNumero}.`
+      );
+      return {
+        nextState: next,
+        result: mouvement,
+        toast: { text: `${type} de caisse enregistrée — reçu ${recuNumero}.`, type: 'success' },
+      };
+    }
+
+    case 'addMediaParution': {
+      const parution: MediaParution = {
+        id: `PAR-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        support: payload.support,
+        prestation: payload.prestation,
+        clientId: payload.clientId,
+        clientNom: payload.clientNom,
+        commandeId: payload.commandeId,
+        titre: payload.titre,
+        edition: payload.edition,
+        emplacement: payload.emplacement,
+        date: payload.date || today,
+        montant: Number(payload.montant) || 0,
+        statut: 'PLANIFIÉE',
+        auteur: actor.nom,
+      };
+      const next = withAudit(
+        { ...state, parutions: [parution, ...state.parutions] },
+        'MEDIA_PARUTION_PLANIFIEE',
+        parution.id,
+        `Le ${today}, ${actor.nom} a planifié une ${parution.prestation.replace('_', ' ')} « ${parution.titre} » sur ${parution.support} (${formatGNF(parution.montant)}).`
+      );
+      return { nextState: next, result: parution, toast: { text: 'Parution planifiée dans l\'unité média.', type: 'success' } };
+    }
+
+    case 'advanceMediaParution': {
+      const parutionId = String(payload?.parutionId || '');
+      const nextStatut = payload.nextStatut as MediaParution['statut'];
+      const target = state.parutions.find((p) => p.id === parutionId);
+      if (!target) return { nextState: state, result: false };
+      const allowed: Record<MediaParution['statut'], MediaParution['statut'][]> = {
+        'PLANIFIÉE': ['PUBLIÉE', 'ANNULÉE'],
+        'PUBLIÉE': ['FACTURÉE', 'ANNULÉE'],
+        'FACTURÉE': ['PAYÉE'],
+        'PAYÉE': [],
+        'ANNULÉE': [],
+      };
+      if (!allowed[target.statut].includes(nextStatut)) {
+        const errorMessage = `Transition invalide : ${target.statut} → ${nextStatut}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      let caisse = state.caisse;
+      let updated: MediaParution = { ...target, statut: nextStatut };
+      if (nextStatut === 'FACTURÉE' && !target.factureNumero) {
+        updated.factureNumero = getNextSequentialCode('FAC-2026-', state.documents.map((d) => d.numero), 1, 4);
+      }
+      if (nextStatut === 'PAYÉE' && !target.recuNumero) {
+        const recuNumero = getNextSequentialCode('REC-MED-', state.caisse.map((c) => c.recuNumero), 1, 4);
+        updated.recuNumero = recuNumero;
+        caisse = [
+          {
+            id: `CSH-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+            unite: 'media',
+            type: 'Entrée',
+            motif: `Paiement parution : ${target.titre}`,
+            categorie: 'Parution / insertion',
+            montant: target.montant,
+            mode: 'Virement bancaire',
+            recuNumero,
+            commandeId: target.commandeId,
+            auteur: actor.nom,
+            date: today,
+          },
+          ...caisse,
+        ];
+      }
+      const parutions = state.parutions.map((p) => (p.id === parutionId ? updated : p));
+      const next = withAudit(
+        { ...state, parutions, caisse },
+        'MEDIA_PARUTION_STATUT',
+        target.id,
+        `Le ${today}, ${actor.nom} a passé la parution « ${target.titre} » au statut ${nextStatut}${updated.factureNumero ? ` (facture ${updated.factureNumero})` : ''}${updated.recuNumero ? ` (reçu ${updated.recuNumero})` : ''}.`
+      );
+      return { nextState: next, result: updated, toast: { text: `Parution mise à jour : ${nextStatut}.`, type: 'success' } };
+    }
+
+    case 'addMediaVente': {
+      const quantite = Math.max(1, Number(payload.quantite) || 1);
+      const prixUnitaire = Number(payload.prixUnitaire) || 0;
+      const montant = quantite * prixUnitaire;
+      const recuNumero = getNextSequentialCode('REC-MED-', state.caisse.map((c) => c.recuNumero), 1, 4);
+      const vente: MediaVente = {
+        id: `MVS-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        support: payload.support,
+        quantite,
+        prixUnitaire,
+        clientNom: String(payload.clientNom || 'Client comptoir'),
+        date: today,
+        recuNumero,
+        montant,
+        auteur: actor.nom,
+      };
+      const caisse: CaisseMouvement = {
+        id: `CSH-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        unite: 'media',
+        type: 'Entrée',
+        motif: `Vente ${quantite} exemplaire(s) — ${vente.clientNom}`,
+        categorie: 'Vente magazine',
+        montant,
+        mode: 'Espèces',
+        recuNumero,
+        auteur: actor.nom,
+        date: today,
+      };
+      const next = withAudit(
+        { ...state, mediaVentes: [vente, ...state.mediaVentes], caisse: [caisse, ...state.caisse] },
+        'MEDIA_VENTE',
+        recuNumero,
+        `Le ${today}, ${actor.nom} a vendu ${quantite} exemplaire(s) (${vente.support}) à ${vente.clientNom} pour ${formatGNF(montant)} — reçu ${recuNumero}.`
+      );
+      return { nextState: next, result: vente, toast: { text: `Vente enregistrée — reçu ${recuNumero}.`, type: 'success' } };
+    }
+
+    case 'addNettoyageMission': {
+      const mission: NettoyageMission = {
+        id: `NMS-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        site: payload.site,
+        clientNom: payload.clientNom,
+        typeMission: payload.typeMission || 'Autre',
+        taille: payload.taille,
+        agents: payload.agents || [],
+        date: payload.date || today,
+        montant: Number(payload.montant) || 0,
+        statut: 'PLANIFIÉE',
+        observation: payload.observation,
+        auteur: actor.nom,
+      };
+      const next = withAudit(
+        { ...state, missionsNettoyage: [mission, ...state.missionsNettoyage] },
+        'NETTOYAGE_MISSION_PLANIFIEE',
+        mission.id,
+        `Le ${today}, ${actor.nom} a planifié une mission de nettoyage (${mission.typeMission}) au site « ${mission.site} » — ${formatGNF(mission.montant)}.`
+      );
+      return { nextState: next, result: mission, toast: { text: 'Mission de nettoyage planifiée.', type: 'success' } };
+    }
+
+    case 'advanceNettoyageMission': {
+      const missionId = String(payload?.missionId || '');
+      const nextStatut = payload.nextStatut as NettoyageMission['statut'];
+      const target = state.missionsNettoyage.find((m) => m.id === missionId);
+      if (!target) return { nextState: state, result: false };
+      const allowed: Record<NettoyageMission['statut'], NettoyageMission['statut'][]> = {
+        'PLANIFIÉE': ['EN COURS'],
+        'EN COURS': ['TERMINÉE'],
+        'TERMINÉE': ['FACTURÉE'],
+        'FACTURÉE': ['PAYÉE'],
+        'PAYÉE': [],
+      };
+      if (!allowed[target.statut]?.includes(nextStatut)) {
+        const errorMessage = `Transition invalide : ${target.statut} → ${nextStatut}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      let caisse = state.caisse;
+      let updated: NettoyageMission = { ...target, statut: nextStatut };
+      if (nextStatut === 'PAYÉE' && !target.recuNumero) {
+        const recuNumero = getNextSequentialCode('REC-NET-', state.caisse.map((c) => c.recuNumero), 1, 4);
+        updated.recuNumero = recuNumero;
+        caisse = [
+          {
+            id: `CSH-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+            unite: 'nettoyage',
+            type: 'Entrée',
+            motif: `Paiement mission nettoyage : ${target.site}`,
+            categorie: 'Mission nettoyage',
+            montant: target.montant,
+            mode: 'Espèces',
+            recuNumero,
+            auteur: actor.nom,
+            date: today,
+          },
+          ...caisse,
+        ];
+      }
+      const missionsNettoyage = state.missionsNettoyage.map((m) => (m.id === missionId ? updated : m));
+      const next = withAudit(
+        { ...state, missionsNettoyage, caisse },
+        'NETTOYAGE_MISSION_STATUT',
+        target.id,
+        `Le ${today}, ${actor.nom} a passé la mission « ${target.site} » au statut ${nextStatut}${updated.recuNumero ? ` (reçu ${updated.recuNumero})` : ''}.`
+      );
+      return { nextState: next, result: updated, toast: { text: `Mission mise à jour : ${nextStatut}.`, type: 'success' } };
+    }
+
+    case 'addEquipement': {
+      const unite = (payload.unite as UniteId) || getUniteOfUser(actor);
+      const equipement: Equipement = {
+        id: `EQP-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        unite,
+        nom: payload.nom,
+        categorie: payload.categorie,
+        dateAcquisition: payload.dateAcquisition || today,
+        prixAchat: Number(payload.prixAchat) || 0,
+        dureeAmortissementMois: Math.max(1, Number(payload.dureeAmortissementMois) || 12),
+        fournisseur: payload.fournisseur,
+        factureRef: payload.factureRef,
+        etat: 'Actif',
+        auteur: actor.nom,
+      };
+      const next = withAudit(
+        { ...state, equipements: [equipement, ...state.equipements] },
+        'EQUIPEMENT_AJOUTE',
+        equipement.nom,
+        `Le ${today}, ${actor.nom} a enregistré l'équipement « ${equipement.nom} » (${formatGNF(equipement.prixAchat)}, amortissement ${equipement.dureeAmortissementMois} mois) pour ${unite}.`
+      );
+      return { nextState: next, result: equipement, toast: { text: `Équipement « ${equipement.nom} » enregistré.`, type: 'success' } };
+    }
+
+    case 'reformerEquipement': {
+      const equipementId = String(payload?.equipementId || '');
+      const etat = payload.etat as Equipement['etat'];
+      const target = state.equipements.find((e) => e.id === equipementId);
+      if (!target) return { nextState: state, result: false };
+      const equipements = state.equipements.map((e) => (e.id === equipementId ? { ...e, etat } : e));
+      const next = withAudit(
+        { ...state, equipements },
+        'EQUIPEMENT_ETAT',
+        target.nom,
+        `Le ${today}, ${actor.nom} a passé l'équipement « ${target.nom} » à l'état « ${etat} » (renouvellement / réforme).`
+      );
+      return { nextState: next, result: true, toast: { text: `Équipement « ${target.nom} » : ${etat}.`, type: 'success' } };
+    }
+
+    case 'addCatalogueItem': {
+      const item: CatalogueItem = {
+        id: `CAT-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        nom: payload.nom,
+        categorie: payload.categorie,
+        mode: payload.mode,
+        prixVente: payload.prixVente ? Number(payload.prixVente) : undefined,
+        prixLocationJour: payload.prixLocationJour ? Number(payload.prixLocationJour) : undefined,
+        quantiteStock: Number(payload.quantiteStock) || 0,
+        seuilMini: Number(payload.seuilMini) || 0,
+        etatLocation: payload.mode === 'Location' ? 'Disponible' : undefined,
+        fournisseur: payload.fournisseur,
+        auteur: actor.nom,
+      };
+      const next = withAudit(
+        { ...state, catalogue: [item, ...state.catalogue] },
+        'CATALOGUE_AJOUT',
+        item.nom,
+        `Le ${today}, ${actor.nom} a ajouté « ${item.nom} » au catalogue ${item.mode === 'Vente' ? 'de vente' : 'de location'} (stock ${item.quantiteStock}).`
+      );
+      return { nextState: next, result: item, toast: { text: `« ${item.nom} » ajouté au catalogue.`, type: 'success' } };
+    }
+
+    case 'addVlxTransaction': {
+      const itemId = String(payload?.itemId || '');
+      const item = state.catalogue.find((c) => c.id === itemId);
+      if (!item) return { nextState: state, result: false };
+      const type = payload.type as 'Vente' | 'Location';
+      const quantite = Math.max(1, Number(payload.quantite) || 1);
+      const jours = Math.max(1, Number(payload.jours) || 1);
+      const interne = Boolean(payload.interne);
+      const destinataire = String(payload.destinataire || (interne ? 'Unité interne' : 'Client externe'));
+      let montant = 0;
+      if (type === 'Vente') {
+        montant = (item.prixVente || 0) * quantite;
+        if (quantite > item.quantiteStock) {
+          const errorMessage = `Stock insuffisant : ${item.quantiteStock} disponible(s) pour ${item.nom}.`;
+          return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+        }
+      } else {
+        montant = (item.prixLocationJour || 0) * jours * quantite;
+        if (item.etatLocation && item.etatLocation !== 'Disponible') {
+          const errorMessage = `« ${item.nom} » est actuellement ${item.etatLocation.toLowerCase()} — location impossible.`;
+          return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+        }
+      }
+      const recuNumero = getNextSequentialCode('REC-VL-', state.caisse.map((c) => c.recuNumero), 1, 4);
+      const transaction: VlxTransaction = {
+        id: `VLX-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        type,
+        itemId: item.id,
+        itemNom: item.nom,
+        quantite,
+        destinataire,
+        interne,
+        date: today,
+        dateFin: type === 'Location' ? payload.dateFin || undefined : undefined,
+        montant,
+        recuNumero,
+        statut: type === 'Vente' ? 'VENDU' : 'LOUÉ',
+        auteur: actor.nom,
+      };
+      const catalogue = state.catalogue.map((c) =>
+        c.id === itemId
+          ? type === 'Vente'
+            ? { ...c, quantiteStock: Math.max(0, c.quantiteStock - quantite) }
+            : { ...c, etatLocation: c.quantiteStock <= 1 ? 'Loué' as const : c.etatLocation }
+          : c
+      );
+      const caisse: CaisseMouvement = {
+        id: `CSH-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        unite: 'vente_location',
+        type: 'Entrée',
+        motif: `${type} ${quantite}× ${item.nom} — ${destinataire}${interne ? ' (vente interne)' : ''}`,
+        categorie: interne ? 'Vente interne' : type === 'Vente' ? 'Vente matériel' : 'Location matériel',
+        montant,
+        mode: 'Espèces',
+        recuNumero,
+        auteur: actor.nom,
+        date: today,
+      };
+      const next = withAudit(
+        { ...state, catalogue, transactions: [transaction, ...state.transactions], caisse: [caisse, ...state.caisse] },
+        'VLX_TRANSACTION',
+        recuNumero,
+        `Le ${today}, ${actor.nom} a enregistré une ${type.toLowerCase()} de ${quantite}× ${item.nom} pour ${destinataire} (${formatGNF(montant)}) — reçu ${recuNumero}.`
+      );
+      return { nextState: next, result: transaction, toast: { text: `${type} enregistrée — reçu ${recuNumero}.`, type: 'success' } };
+    }
+
+    case 'returnLocation': {
+      const transactionId = String(payload?.transactionId || '');
+      const target = state.transactions.find((t) => t.id === transactionId);
+      if (!target || target.type !== 'Location') return { nextState: state, result: false };
+      if (target.statut === 'RENDU') {
+        const errorMessage = 'Cette location a déjà été retournée.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const transactions = state.transactions.map((t) => (t.id === transactionId ? { ...t, statut: 'RENDU' as const } : t));
+      const catalogue = state.catalogue.map((c) =>
+        c.id === target.itemId && c.mode === 'Location' ? { ...c, etatLocation: 'Disponible' as const } : c
+      );
+      const next = withAudit(
+        { ...state, transactions, catalogue },
+        'VLX_RETOUR_LOCATION',
+        target.itemNom,
+        `Le ${today}, ${actor.nom} a enregistré le retour de la location « ${target.itemNom} » (${target.destinataire}).`
+      );
+      return { nextState: next, result: true, toast: { text: `Retour de location enregistré : ${target.itemNom}.`, type: 'success' } };
+    }
+
+    case 'addUniteProjet': {
+      const unite = (payload.unite as UniteId) || getUniteOfUser(actor);
+      if (!assertUniteScope(actor, unite)) {
+        const errorMessage = 'Cloisonnement : vous ne pouvez créer des projets que dans votre unité.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const projet: UniteProjet = {
+        id: `PRJ-${ts}-${Math.floor(Math.random() * 90000) + 10000}`,
+        unite,
+        titre: payload.titre,
+        description: payload.description,
+        clientNom: payload.clientNom,
+        commandeId: payload.commandeId,
+        responsable: payload.responsable || actor.nom,
+        membres: payload.membres,
+        dateDebut: payload.dateDebut || today,
+        datePrevue: payload.datePrevue,
+        avancement: 0,
+        budget: payload.budget ? Number(payload.budget) : undefined,
+        depensesEngagees: 0,
+        statut: 'PLANIFIÉ',
+        auteur: actor.nom,
+        createdAt: nowStr,
+      };
+      const next = withAudit(
+        { ...state, uniteProjets: [projet, ...state.uniteProjets] },
+        'UNITE_PROJET_CREE',
+        projet.titre,
+        `Le ${today}, ${actor.nom} a créé le projet « ${projet.titre} » dans l'unité ${unite}${projet.datePrevue ? ` (échéance ${projet.datePrevue})` : ''}.`
+      );
+      return { nextState: next, result: projet, toast: { text: `Projet « ${projet.titre} » créé.`, type: 'success' } };
+    }
+
+    case 'updateUniteProjet': {
+      const projetId = String(payload?.projetId || '');
+      const patch = (payload?.patch || {}) as Partial<Pick<UniteProjet, 'statut' | 'avancement' | 'depensesEngagees' | 'datePrevue'>>;
+      const target = state.uniteProjets.find((p) => p.id === projetId);
+      if (!target) return { nextState: state, result: false };
+      if (!assertUniteScope(actor, target.unite)) {
+        const errorMessage = 'Cloisonnement : ce projet appartient à une autre unité.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const avancement = patch.avancement !== undefined ? Math.max(0, Math.min(100, Math.round(Number(patch.avancement)))) : target.avancement;
+      const uniteProjets = state.uniteProjets.map((p) =>
+        p.id === projetId
+          ? {
+              ...p,
+              statut: patch.statut ?? p.statut,
+              avancement,
+              depensesEngagees: patch.depensesEngagees ?? p.depensesEngagees,
+              datePrevue: patch.datePrevue ?? p.datePrevue,
+            }
+          : p
+      );
+      const next = withAudit(
+        { ...state, uniteProjets },
+        'UNITE_PROJET_MAJ',
+        target.titre,
+        `Le ${today}, ${actor.nom} a mis à jour le projet « ${target.titre} » : avancement ${avancement} %${patch.statut ? `, statut ${patch.statut}` : ''}.`
+      );
+      return { nextState: next, result: true, toast: { text: `Projet mis à jour (${avancement} %).`, type: 'success' } };
+    }
+
+    case 'sendMessage': {
+      const versUnite = (payload.versUnite as UniteId | 'toutes') || 'toutes';
+      const message: MessageInterne = {
+        id: `MSG-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        deNom: actor.nom,
+        deUnite: getUniteOfUser(actor),
+        versUnite,
+        versNom: payload.versNom || undefined,
+        sujet: String(payload.sujet || 'Sans objet'),
+        corps: String(payload.corps || ''),
+        priorite: payload.priorite === 'Haute' ? 'Haute' : 'Normale',
+        date: nowStr,
+        lusPar: [],
+      };
+      const destRoles: UserRole[] =
+        message.versNom && state.users.find((u) => u.nom === message.versNom)
+          ? [state.users.find((u) => u.nom === message.versNom)!.role]
+          : versUnite === 'toutes'
+          ? (UNITES.filter((u) => u.id !== 'agence').map((u) => u.roleResponsable) as UserRole[])
+          : [UNITES.find((u) => u.id === versUnite)?.roleResponsable ?? 'directrice'];
+      const next = withAudit(
+        withNotifs(
+          { ...state, messages: [message, ...state.messages] },
+          [
+            {
+              titre: `Message interne${message.priorite === 'Haute' ? ' — URGENT' : ''} : ${message.sujet}`,
+              message: `${actor.nom} (${message.deUnite}) → ${versUnite}${message.versNom ? ` / ${message.versNom}` : ''} : ${message.corps.slice(0, 90)}`,
+              type: message.priorite === 'Haute' ? 'alerte' : 'validation',
+              rolesCibles: destRoles.includes(actor.role) ? destRoles.concat('directrice' as UserRole) : destRoles,
+            },
+          ]
+        ),
+        'MESSAGE_ENVOYE',
+        versUnite,
+        `Le ${today}, ${actor.nom} a envoyé un message interne à ${versUnite}${message.versNom ? ` (${message.versNom})` : ''} : « ${message.sujet} ».`
+      );
+      return { nextState: next, result: message, toast: { text: 'Message envoyé.', type: 'success' } };
+    }
+
+    case 'markMessageRead': {
+      const messageId = String(payload?.messageId || '');
+      const messages = state.messages.map((m) =>
+        m.id === messageId && !m.lusPar.includes(actor.nom) ? { ...m, lusPar: [...m.lusPar, actor.nom] } : m
+      );
+      return { nextState: { ...state, messages }, result: true };
+    }
+
     case 'resetAllData': {
       const next: AppDataSnapshot = {
         users: state.users.length > 0 ? state.users : INITIAL_USERS.map((u) => ({ ...u })),
@@ -2618,6 +3241,15 @@ export function executeAppAction(
         auditLog: [],
         notifications: [],
         trash: [],
+        caisse: [],
+        parutions: [],
+        mediaVentes: [],
+        missionsNettoyage: [],
+        equipements: [],
+        catalogue: [],
+        transactions: [],
+        uniteProjets: [],
+        messages: [],
       };
       return {
         nextState: next,

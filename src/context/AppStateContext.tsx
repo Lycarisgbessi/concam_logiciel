@@ -3,6 +3,8 @@ import type {
   AgendaEvent,
   AppNotification,
   AuditEntry,
+  CatalogueItem,
+  CaisseMouvement,
   Client,
   ClientRevision,
   CommercialDocument,
@@ -11,13 +13,18 @@ import type {
   Depense,
   Employee,
   Encaissement,
+  Equipement,
   ExpenseAllocation,
   ExpenseNature,
   InventoryCycle,
   InventorySession,
   JalonCode,
   MailRecord,
+  MediaParution,
+  MediaVente,
+  MessageInterne,
   ModuleId,
+  NettoyageMission,
   Order,
   PaymentMethod,
   PendingApproval,
@@ -29,8 +36,11 @@ import type {
   ServiceFamily,
   StockArticle,
   StockMovement,
+  UniteId,
+  UniteProjet,
   UserAccount,
   UserRole,
+  VlxTransaction,
 } from '../types/concam';
 import { INITIAL_USERS } from '../data/seedData';
 import { getAccessibleModulesForRole } from '../utils/businessRules';
@@ -133,6 +143,108 @@ interface AppContextValue {
   auditLog: AuditEntry[];
   notifications: AppNotification[];
   trash: DeletedItem[];
+  // ═══ Compartiments (unités) ═══
+  caisse: CaisseMouvement[];
+  parutions: MediaParution[];
+  mediaVentes: MediaVente[];
+  missionsNettoyage: NettoyageMission[];
+  equipements: Equipement[];
+  catalogue: CatalogueItem[];
+  transactions: VlxTransaction[];
+  uniteProjets: UniteProjet[];
+  messages: MessageInterne[];
+
+  // Mutations compartiments
+  addCaisseMouvement: (payload: {
+    unite: UniteId;
+    type: 'Entrée' | 'Sortie';
+    motif: string;
+    categorie?: string;
+    montant: number;
+    mode?: PaymentMethod;
+    pieceNom?: string;
+    commandeId?: string;
+  }) => CaisseMouvement | undefined;
+  addMediaParution: (payload: {
+    support: MediaParution['support'];
+    prestation: MediaParution['prestation'];
+    clientId?: string;
+    clientNom?: string;
+    commandeId?: string;
+    titre: string;
+    edition?: string;
+    emplacement?: string;
+    date?: string;
+    montant: number;
+  }) => MediaParution | undefined;
+  advanceMediaParution: (parutionId: string, nextStatut: MediaParution['statut']) => void;
+  addMediaVente: (payload: { support: MediaVente['support']; quantite: number; prixUnitaire: number; clientNom: string }) => MediaVente | undefined;
+  addNettoyageMission: (payload: {
+    site: string;
+    clientNom?: string;
+    typeMission: NettoyageMission['typeMission'];
+    taille?: string;
+    agents?: string[];
+    date?: string;
+    montant: number;
+    observation?: string;
+  }) => NettoyageMission | undefined;
+  advanceNettoyageMission: (missionId: string, nextStatut: NettoyageMission['statut']) => void;
+  addEquipement: (payload: {
+    unite?: UniteId;
+    nom: string;
+    categorie: string;
+    dateAcquisition?: string;
+    prixAchat: number;
+    dureeAmortissementMois: number;
+    fournisseur?: string;
+    factureRef?: string;
+  }) => Equipement | undefined;
+  reformerEquipement: (equipementId: string, etat: Equipement['etat']) => void;
+  addCatalogueItem: (payload: {
+    nom: string;
+    categorie: string;
+    mode: CatalogueItem['mode'];
+    prixVente?: number;
+    prixLocationJour?: number;
+    quantiteStock: number;
+    seuilMini: number;
+    fournisseur?: string;
+  }) => CatalogueItem | undefined;
+  addVlxTransaction: (payload: {
+    type: 'Vente' | 'Location';
+    itemId: string;
+    quantite: number;
+    destinataire: string;
+    interne?: boolean;
+    jours?: number;
+    dateFin?: string;
+  }) => VlxTransaction | undefined;
+  returnLocation: (transactionId: string) => void;
+  addUniteProjet: (payload: {
+    unite?: UniteId;
+    titre: string;
+    description?: string;
+    clientNom?: string;
+    commandeId?: string;
+    responsable?: string;
+    membres?: string[];
+    dateDebut?: string;
+    datePrevue?: string;
+    budget?: number;
+  }) => UniteProjet | undefined;
+  updateUniteProjet: (
+    projetId: string,
+    patch: Partial<Pick<UniteProjet, 'statut' | 'avancement' | 'depensesEngagees' | 'datePrevue'>>
+  ) => void;
+  sendMessage: (payload: {
+    versUnite: UniteId | 'toutes';
+    versNom?: string;
+    sujet: string;
+    corps: string;
+    priorite?: MessageInterne['priorite'];
+  }) => MessageInterne | undefined;
+  markMessageRead: (messageId: string) => void;
 
   // Mutations
   addClient: (client: Omit<Client, 'id' | 'codeDrive' | 'createdAt' | 'relances'>) => Client;
@@ -856,6 +968,38 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveModule('dashboard');
   };
 
+  // ═══ Compartiments (unités opérationnelles) ═══
+  const addCaisseMouvement = (payload: Parameters<AppContextValue['addCaisseMouvement']>[0]) =>
+    runAction<CaisseMouvement | undefined>('addCaisseMouvement', payload as Record<string, unknown>);
+  const addMediaParution = (payload: Parameters<AppContextValue['addMediaParution']>[0]) =>
+    runAction<MediaParution | undefined>('addMediaParution', payload as Record<string, unknown>);
+  const advanceMediaParution = (parutionId: string, nextStatut: MediaParution['statut']) =>
+    runAction('advanceMediaParution', { parutionId, nextStatut });
+  const addMediaVente = (payload: Parameters<AppContextValue['addMediaVente']>[0]) =>
+    runAction<MediaVente | undefined>('addMediaVente', payload as Record<string, unknown>);
+  const addNettoyageMission = (payload: Parameters<AppContextValue['addNettoyageMission']>[0]) =>
+    runAction<NettoyageMission | undefined>('addNettoyageMission', payload as Record<string, unknown>);
+  const advanceNettoyageMission = (missionId: string, nextStatut: NettoyageMission['statut']) =>
+    runAction('advanceNettoyageMission', { missionId, nextStatut });
+  const addEquipement = (payload: Parameters<AppContextValue['addEquipement']>[0]) =>
+    runAction<Equipement | undefined>('addEquipement', payload as Record<string, unknown>);
+  const reformerEquipement = (equipementId: string, etat: Equipement['etat']) =>
+    runAction('reformerEquipement', { equipementId, etat });
+  const addCatalogueItem = (payload: Parameters<AppContextValue['addCatalogueItem']>[0]) =>
+    runAction<CatalogueItem | undefined>('addCatalogueItem', payload as Record<string, unknown>);
+  const addVlxTransaction = (payload: Parameters<AppContextValue['addVlxTransaction']>[0]) =>
+    runAction<VlxTransaction | undefined>('addVlxTransaction', payload as Record<string, unknown>);
+  const returnLocation = (transactionId: string) => runAction('returnLocation', { transactionId });
+  const addUniteProjet = (payload: Parameters<AppContextValue['addUniteProjet']>[0]) =>
+    runAction<UniteProjet | undefined>('addUniteProjet', payload as Record<string, unknown>);
+  const updateUniteProjet = (
+    projetId: string,
+    patch: Partial<Pick<UniteProjet, 'statut' | 'avancement' | 'depensesEngagees' | 'datePrevue'>>
+  ) => runAction('updateUniteProjet', { projetId, patch });
+  const sendMessage = (payload: Parameters<AppContextValue['sendMessage']>[0]) =>
+    runAction<MessageInterne | undefined>('sendMessage', payload as Record<string, unknown>);
+  const markMessageRead = (messageId: string) => runAction('markMessageRead', { messageId });
+
   return (
     <AppStateContext.Provider
       value={{
@@ -923,6 +1067,30 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         auditLog: snapshot.auditLog,
         notifications: snapshot.notifications,
         trash: snapshot.trash,
+        caisse: snapshot.caisse,
+        parutions: snapshot.parutions,
+        mediaVentes: snapshot.mediaVentes,
+        missionsNettoyage: snapshot.missionsNettoyage,
+        equipements: snapshot.equipements,
+        catalogue: snapshot.catalogue,
+        transactions: snapshot.transactions,
+        uniteProjets: snapshot.uniteProjets,
+        messages: snapshot.messages,
+        addCaisseMouvement,
+        addMediaParution,
+        advanceMediaParution,
+        addMediaVente,
+        addNettoyageMission,
+        advanceNettoyageMission,
+        addEquipement,
+        reformerEquipement,
+        addCatalogueItem,
+        addVlxTransaction,
+        returnLocation,
+        addUniteProjet,
+        updateUniteProjet,
+        sendMessage,
+        markMessageRead,
         addClient,
         mergeClientDuplicate,
         updateProspectStatus,

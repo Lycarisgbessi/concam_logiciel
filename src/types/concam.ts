@@ -6,7 +6,13 @@ export type UserRole =
   | 'chef_pole'
   | 'executant'
   | 'comptabilite'
-  | 'rh';
+  | 'rh'
+  | 'resp_media'
+  | 'resp_nettoyage'
+  | 'resp_vente'
+  | 'operateur';
+
+export type UniteId = 'agence' | 'production' | 'media' | 'nettoyage' | 'vente_location';
 
 export type PoleId =
   | 'strategie_commercial'
@@ -26,7 +32,13 @@ export type ModuleId =
   | 'stocks'
   | 'rh'
   | 'assistante'
-  | 'administration';
+  | 'administration'
+  | 'production'
+  | 'media'
+  | 'nettoyage'
+  | 'vente_location'
+  | 'performance'
+  | 'messagerie';
 
 export type OrderStatus =
   | 'BROUILLON'
@@ -85,6 +97,7 @@ export interface UserAccount {
   roleLabel: string;
   pole?: PoleId;
   poleLabel?: string;
+  unite?: UniteId;
   actif: boolean;
   mfaActive: boolean;
   derniereConnexion: string;
@@ -314,10 +327,11 @@ export interface RecurringChargeTemplate {
 
 export interface StockArticle {
   id: string;
+  compartiment?: UniteId;
   reference: string;
   designation: string;
-  categorie: 'Papier & Carton' | 'Encres & Consommables' | 'Bâches & Vinyles' | 'Objets vierges';
-  unite: 'rame' | 'feuille' | 'rouleau' | 'litre' | 'pièce' | 'kg';
+  categorie: 'Papier & Carton' | 'Encres & Consommables' | 'Bâches & Vinyles' | 'Objets vierges' | 'Produits de nettoyage' | 'Matériel & équipement';
+  unite: 'rame' | 'feuille' | 'rouleau' | 'litre' | 'pièce' | 'kg' | 'unité' | 'bidon' | 'sachet';
   quantiteActuelle: number;
   seuilMini: number;
   seuilMaxi: number;
@@ -330,6 +344,7 @@ export interface StockArticle {
 
 export interface StockMovement {
   id: string;
+  compartiment?: UniteId;
   articleId: string;
   articleNom: string;
   type: 'Entrée' | 'Sortie' | 'Retour' | 'Ajustement';
@@ -343,6 +358,7 @@ export interface StockMovement {
 
 export interface InventorySession {
   id: string;
+  compartiment?: UniteId;
   cycle: InventoryCycle;
   date: string;
   statut: 'En cours' | 'À valider' | 'Validé';
@@ -496,4 +512,161 @@ export interface DeletedItem {
   joursRestants: number;
   /** Copie intégrale de l'objet supprimé pour permettre la restauration réelle. */
   payloadJson?: unknown;
+}
+
+// ══════════════ COMPARTIMENTS — UNITÉS OPÉRATIONNELLES ══════════════
+
+/** Mouvement de caisse d'une unité (entrées / sorties avec reçu automatique). */
+export interface CaisseMouvement {
+  id: string;
+  unite: UniteId;
+  type: 'Entrée' | 'Sortie';
+  motif: string;
+  categorie?: string;
+  montant: number;
+  mode: PaymentMethod;
+  reference?: string;
+  recuNumero: string;
+  pieceNom?: string;
+  commandeId?: string;
+  auteur: string;
+  date: string;
+}
+
+/** Média-presse : parution, insertion pub, interview, espace web, abonnement. */
+export type MediaSupport = 'reussite_magazine' | 'info_pro' | 'site_web' | 'reseaux_sociaux';
+export type MediaPrestation =
+  | 'insertion_pub'
+  | 'redaction_article'
+  | 'interview'
+  | 'espace_web'
+  | 'abonnement'
+  | 'vente_exemplaire';
+
+export interface MediaParution {
+  id: string;
+  support: MediaSupport;
+  prestation: MediaPrestation;
+  clientId?: string;
+  clientNom?: string;
+  commandeId?: string;
+  titre: string;
+  edition?: string;
+  emplacement?: string;
+  date: string;
+  montant: number;
+  statut: 'PLANIFIÉE' | 'PUBLIÉE' | 'FACTURÉE' | 'PAYÉE' | 'ANNULÉE';
+  recuNumero?: string;
+  factureNumero?: string;
+  auteur: string;
+}
+
+/** Média : vente d'exemplaires du magazine (comptée dans l'unité média). */
+export interface MediaVente {
+  id: string;
+  support: MediaSupport;
+  quantite: number;
+  prixUnitaire: number;
+  clientNom: string;
+  date: string;
+  recuNumero: string;
+  montant: number;
+  auteur: string;
+}
+
+/** Nettoyage : mission exécutée (site, taille, agents, facturation). */
+export interface NettoyageMission {
+  id: string;
+  site: string;
+  clientNom?: string;
+  typeMission: 'Bureaux' | 'Domicile' | 'Grand nettoyage' | 'Après travaux' | 'Autre';
+  taille?: string;
+  agents: string[];
+  date: string;
+  statut: 'PLANIFIÉE' | 'EN COURS' | 'TERMINÉE' | 'FACTURÉE' | 'PAYÉE';
+  montant: number;
+  recuNumero?: string;
+  observation?: string;
+  auteur: string;
+}
+
+/** Équipement amortissable (matériel d'unité, machines). */
+export interface Equipement {
+  id: string;
+  unite: UniteId;
+  nom: string;
+  categorie: string;
+  dateAcquisition: string;
+  prixAchat: number;
+  dureeAmortissementMois: number;
+  fournisseur?: string;
+  factureRef?: string;
+  etat: 'Actif' | 'À renouveler' | 'Réformé';
+  auteur: string;
+}
+
+/** Vente-Location : article du catalogue (distinction stricte vente / location). */
+export interface CatalogueItem {
+  id: string;
+  nom: string;
+  categorie: string;
+  mode: 'Vente' | 'Location';
+  prixVente?: number;
+  prixLocationJour?: number;
+  quantiteStock: number;
+  seuilMini: number;
+  etatLocation?: 'Disponible' | 'Loué' | 'Maintenance';
+  fournisseur?: string;
+  auteur: string;
+}
+
+/** Vente-Location : transaction (vente externe, vente interne entre unités, location). */
+export interface VlxTransaction {
+  id: string;
+  type: 'Vente' | 'Location';
+  itemId: string;
+  itemNom: string;
+  quantite: number;
+  destinataire: string;
+  interne: boolean;
+  date: string;
+  dateFin?: string;
+  montant: number;
+  recuNumero?: string;
+  statut: 'VENDU' | 'LOUÉ' | 'RENDU' | 'FACTURÉ';
+  auteur: string;
+}
+
+/** Projet porté par une unité (suivi par compartiment, vue panoramique côté Agence). */
+export interface UniteProjet {
+  id: string;
+  unite: UniteId;
+  titre: string;
+  description?: string;
+  clientNom?: string;
+  commandeId?: string;
+  responsable?: string;
+  membres?: string[];
+  dateDebut: string;
+  datePrevue?: string;
+  avancement: number;
+  budget?: number;
+  depensesEngagees?: number;
+  statut: 'PLANIFIÉ' | 'EN COURS' | 'SUSPENDU' | 'TERMINÉ' | 'LIVRÉ';
+  auteur: string;
+  createdAt: string;
+}
+
+/** Messagerie interne inter-unités. */
+export interface MessageInterne {
+  id: string;
+  deNom: string;
+  deUnite: UniteId;
+  versUnite: UniteId | 'toutes';
+  versNom?: string;
+  sujet: string;
+  corps: string;
+  priorite: 'Normale' | 'Haute';
+  date: string;
+  lusPar: string[];
 }

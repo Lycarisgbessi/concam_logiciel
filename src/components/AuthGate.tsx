@@ -18,6 +18,10 @@ const DEMO_ACCOUNTS = [
   { role: 'executant', label: 'Exécutant', email: 'production@concam.gn', password: 'Concam-Test-2027!', color: '#0e9553' },
   { role: 'comptabilite', label: 'Comptabilité', email: 'comptabilite@concam.gn', password: 'Concam-Test-2027!', color: '#1995eb' },
   { role: 'rh', label: 'RH', email: 'rh@concam.gn', password: 'Concam-Test-2027!', color: '#ff4951' },
+  { role: 'resp_media', label: 'Resp. Média', email: 'media@concam.gn', password: 'Concam-Test-2027!', color: '#1995eb' },
+  { role: 'resp_nettoyage', label: 'Resp. Nettoyage', email: 'nettoyage@concam.gn', password: 'Concam-Test-2027!', color: '#0e9553' },
+  { role: 'resp_vente', label: 'Resp. Vente-Loc.', email: 'logistique@concam.gn', password: 'Concam-Test-2027!', color: '#7a1096' },
+  { role: 'operateur', label: 'Opérateur', email: 'operateur@concam.gn', password: 'Concam-Test-2027!', color: '#e76600' },
 ] as const;
 
 export const AuthGate: React.FC = () => {

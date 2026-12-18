@@ -332,25 +332,39 @@ export function validateInventoryCounts(
 
 /**
  * Vérifie si un profil a accès à un module et filtre les commandes selon les règles RLS (chapitre 4.2 & 7.5).
+ * Architecture par compartiments : l'Agence voit tout ; chaque unité voit son périmètre.
  */
-export function getAccessibleModulesForRole(role: UserRole): ModuleId[] {
+export function getAccessibleModulesForRole(role: UserRole, unite?: string): ModuleId[] {
   switch (role) {
     case 'directrice':
-      return ['dashboard', 'crm', 'commandes', 'documents', 'finances', 'stocks', 'rh', 'assistante', 'administration'];
     case 'administrateur':
-      return ['dashboard', 'crm', 'commandes', 'administration'];
+      // Tour de contrôle : vue panoramique sur toutes les unités
+      return ['dashboard', 'crm', 'commandes', 'documents', 'finances', 'stocks', 'rh', 'assistante', 'administration', 'production', 'media', 'nettoyage', 'vente_location', 'performance', 'messagerie'];
     case 'assistante':
-      return ['dashboard', 'crm', 'commandes', 'documents', 'stocks', 'assistante'];
+      return ['dashboard', 'crm', 'commandes', 'documents', 'stocks', 'assistante', 'messagerie'];
     case 'commercial':
-      return ['dashboard', 'crm', 'commandes', 'documents', 'assistante'];
-    case 'chef_pole':
-      return ['dashboard', 'commandes', 'stocks', 'rh', 'assistante'];
-    case 'executant':
-      return ['dashboard', 'commandes', 'stocks', 'assistante'];
+      // Section commerciale de l'Agence : vue panoramique sur les projets de toutes les unités
+      return ['dashboard', 'crm', 'commandes', 'documents', 'assistante', 'performance', 'messagerie'];
     case 'comptabilite':
-      return ['dashboard', 'commandes', 'documents', 'finances', 'stocks', 'rh', 'assistante'];
+      // Section finance de l'Agence : confluence des finances de toutes les unités
+      return ['dashboard', 'commandes', 'documents', 'finances', 'stocks', 'rh', 'assistante', 'performance', 'messagerie'];
     case 'rh':
-      return ['dashboard', 'rh'];
+      return ['dashboard', 'rh', 'messagerie'];
+    case 'chef_pole':
+      return ['dashboard', 'commandes', 'production', 'stocks', 'performance', 'messagerie'];
+    case 'executant':
+      return ['dashboard', 'commandes', 'production', 'messagerie'];
+    case 'resp_media':
+      return ['dashboard', 'media', 'performance', 'messagerie'];
+    case 'resp_nettoyage':
+      return ['dashboard', 'nettoyage', 'performance', 'messagerie'];
+    case 'resp_vente':
+      return ['dashboard', 'vente_location', 'performance', 'messagerie'];
+    case 'operateur': {
+      const uniteModule: ModuleId =
+        unite === 'media' ? 'media' : unite === 'nettoyage' ? 'nettoyage' : unite === 'vente_location' ? 'vente_location' : 'production';
+      return ['dashboard', uniteModule, 'messagerie'];
+    }
     default:
       return ['dashboard'];
   }
@@ -372,6 +386,15 @@ export function filterOrdersByRLS(orders: Order[], user: UserAccount): Order[] {
   if (user.role === 'executant') {
     return orders.filter(
       (o) => (!user.pole || o.poleId === user.pole) && (!o.executantAssigne || o.executantAssigne === user.nom || o.statut === 'PRÊTE À EXÉCUTER' || o.statut === 'EN EXÉCUTION')
+    );
+  }
+  if (user.role === 'operateur') {
+    const unite = user.unite ?? 'production';
+    const poles = unite === 'production' ? ['impression'] : unite === 'media' ? ['presse', 'magazine'] : [];
+    return orders.filter(
+      (o) =>
+        poles.includes(o.poleId) &&
+        (!o.executantAssigne || o.executantAssigne === user.nom || o.statut === 'PRÊTE À EXÉCUTER' || o.statut === 'EN EXÉCUTION')
     );
   }
   return [];

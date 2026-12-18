@@ -19,6 +19,7 @@ import type {
   JalonItem,
   RelanceLog,
   ClientRevision,
+  UniteId,
   UserRole,
 } from '../types/concam.ts';
 
@@ -31,6 +32,7 @@ export const usersTable = pgTable('users', {
   roleLabel: text('role_label').notNull(),
   pole: text('pole'),
   poleLabel: text('pole_label'),
+  unite: text('unite'),
   actif: boolean('actif').notNull().default(true),
   mfaActive: boolean('mfa_active').notNull().default(false),
   derniereConnexion: text('derniere_connexion').notNull(),
@@ -209,6 +211,7 @@ export const recurringChargesTable = pgTable('recurring_charges', {
 
 export const stockArticlesTable = pgTable('stock_articles', {
   id: text('id').primaryKey(),
+  compartiment: text('compartiment').notNull().default('production'),
   reference: text('reference').notNull().unique(),
   designation: text('designation').notNull(),
   categorie: text('categorie').notNull(),
@@ -225,6 +228,7 @@ export const stockArticlesTable = pgTable('stock_articles', {
 
 export const stockMovementsTable = pgTable('stock_movements', {
   id: text('id').primaryKey(),
+  compartiment: text('compartiment').notNull().default('production'),
   articleId: text('article_id').notNull(),
   articleNom: text('article_nom').notNull(),
   type: text('type').notNull(),
@@ -238,12 +242,152 @@ export const stockMovementsTable = pgTable('stock_movements', {
 
 export const inventoriesTable = pgTable('inventories', {
   id: text('id').primaryKey(),
+  compartiment: text('compartiment').notNull().default('production'),
   cycle: text('cycle').notNull(),
   date: text('date').notNull(),
   statut: text('statut').notNull(),
   responsableSaisie: text('responsable_saisie').notNull(),
   validateur: text('validateur'),
   lignes: jsonb('lignes').$type<InventorySession['lignes']>().notNull(),
+});
+
+// ════════ Compartiments — caisse, média, nettoyage, vente-location, projets, messagerie ════════
+
+export const caisseMouvementsTable = pgTable('caisse_mouvements', {
+  id: text('id').primaryKey(),
+  unite: text('unite').notNull(),
+  type: text('type').notNull(),
+  motif: text('motif').notNull(),
+  categorie: text('categorie'),
+  montant: bigint('montant', { mode: 'number' }).notNull(),
+  mode: text('mode').notNull(),
+  reference: text('reference'),
+  recuNumero: text('recu_numero').notNull(),
+  pieceNom: text('piece_nom'),
+  commandeId: text('commande_id'),
+  auteur: text('auteur').notNull(),
+  date: text('date').notNull(),
+});
+
+export const mediaParutionsTable = pgTable('media_parutions', {
+  id: text('id').primaryKey(),
+  support: text('support').notNull(),
+  prestation: text('prestation').notNull(),
+  clientId: text('client_id'),
+  clientNom: text('client_nom'),
+  commandeId: text('commande_id'),
+  titre: text('titre').notNull(),
+  edition: text('edition'),
+  emplacement: text('emplacement'),
+  date: text('date').notNull(),
+  montant: bigint('montant', { mode: 'number' }).notNull(),
+  statut: text('statut').notNull(),
+  recuNumero: text('recu_numero'),
+  factureNumero: text('facture_numero'),
+  auteur: text('auteur').notNull(),
+});
+
+export const mediaVentesTable = pgTable('media_ventes', {
+  id: text('id').primaryKey(),
+  support: text('support').notNull(),
+  quantite: integer('quantite').notNull(),
+  prixUnitaire: bigint('prix_unitaire', { mode: 'number' }).notNull(),
+  clientNom: text('client_nom').notNull(),
+  date: text('date').notNull(),
+  recuNumero: text('recu_numero').notNull(),
+  montant: bigint('montant', { mode: 'number' }).notNull(),
+  auteur: text('auteur').notNull(),
+});
+
+export const nettoyageMissionsTable = pgTable('nettoyage_missions', {
+  id: text('id').primaryKey(),
+  site: text('site').notNull(),
+  clientNom: text('client_nom'),
+  typeMission: text('type_mission').notNull(),
+  taille: text('taille'),
+  agents: jsonb('agents').$type<string[]>().notNull(),
+  date: text('date').notNull(),
+  statut: text('statut').notNull(),
+  montant: bigint('montant', { mode: 'number' }).notNull(),
+  recuNumero: text('recu_numero'),
+  observation: text('observation'),
+  auteur: text('auteur').notNull(),
+});
+
+export const equipementsTable = pgTable('equipements', {
+  id: text('id').primaryKey(),
+  unite: text('unite').notNull(),
+  nom: text('nom').notNull(),
+  categorie: text('categorie').notNull(),
+  dateAcquisition: text('date_acquisition').notNull(),
+  prixAchat: bigint('prix_achat', { mode: 'number' }).notNull(),
+  dureeAmortissementMois: integer('duree_amortissement_mois').notNull(),
+  fournisseur: text('fournisseur'),
+  factureRef: text('facture_ref'),
+  etat: text('etat').notNull(),
+  auteur: text('auteur').notNull(),
+});
+
+export const catalogueItemsTable = pgTable('catalogue_items', {
+  id: text('id').primaryKey(),
+  nom: text('nom').notNull(),
+  categorie: text('categorie').notNull(),
+  mode: text('mode').notNull(),
+  prixVente: bigint('prix_vente', { mode: 'number' }),
+  prixLocationJour: bigint('prix_location_jour', { mode: 'number' }),
+  quantiteStock: doublePrecision('quantite_stock').notNull(),
+  seuilMini: doublePrecision('seuil_mini').notNull(),
+  etatLocation: text('etat_location'),
+  fournisseur: text('fournisseur'),
+  auteur: text('auteur').notNull(),
+});
+
+export const vlxTransactionsTable = pgTable('vlx_transactions', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  itemId: text('item_id').notNull(),
+  itemNom: text('item_nom').notNull(),
+  quantite: doublePrecision('quantite').notNull(),
+  destinataire: text('destinataire').notNull(),
+  interne: boolean('interne').notNull().default(false),
+  date: text('date').notNull(),
+  dateFin: text('date_fin'),
+  montant: bigint('montant', { mode: 'number' }).notNull(),
+  recuNumero: text('recu_numero'),
+  statut: text('statut').notNull(),
+  auteur: text('auteur').notNull(),
+});
+
+export const uniteProjetsTable = pgTable('unite_projets', {
+  id: text('id').primaryKey(),
+  unite: text('unite').notNull(),
+  titre: text('titre').notNull(),
+  description: text('description'),
+  clientNom: text('client_nom'),
+  commandeId: text('commande_id'),
+  responsable: text('responsable'),
+  membres: jsonb('membres').$type<string[]>(),
+  dateDebut: text('date_debut').notNull(),
+  datePrevue: text('date_prevue'),
+  avancement: integer('avancement').notNull().default(0),
+  budget: bigint('budget', { mode: 'number' }),
+  depensesEngagees: bigint('depenses_engagees', { mode: 'number' }),
+  statut: text('statut').notNull(),
+  auteur: text('auteur').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const messagesTable = pgTable('messages', {
+  id: text('id').primaryKey(),
+  deNom: text('de_nom').notNull(),
+  deUnite: text('de_unite').notNull(),
+  versUnite: text('vers_unite').notNull(),
+  versNom: text('vers_nom'),
+  sujet: text('sujet').notNull(),
+  corps: text('corps').notNull(),
+  priorite: text('priorite').notNull(),
+  date: text('date').notNull(),
+  lusPar: jsonb('lus_par').$type<string[]>().notNull(),
 });
 
 export const employeesTable = pgTable('employees', {

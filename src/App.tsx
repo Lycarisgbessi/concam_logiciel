@@ -18,6 +18,12 @@ import { RhModule } from './components/RhModule';
 import { AssistanteModule } from './components/AssistanteModule';
 import { AdminModule } from './components/AdminModule';
 import { NewOrderWizard } from './components/NewOrderWizard';
+import { ProductionModule } from './components/ProductionModule';
+import { MediaModule } from './components/MediaModule';
+import { NettoyageModule } from './components/NettoyageModule';
+import { VenteLocationModule } from './components/VenteLocationModule';
+import { PerformanceModule } from './components/PerformanceModule';
+import { MessagerieModule } from './components/MessagerieModule';
 
 const ActiveModuleContent: React.FC = () => {
   const { activeModule } = useAppState();
@@ -41,6 +47,18 @@ const ActiveModuleContent: React.FC = () => {
       return <AssistanteModule />;
     case 'administration':
       return <AdminModule />;
+    case 'production':
+      return <ProductionModule />;
+    case 'media':
+      return <MediaModule />;
+    case 'nettoyage':
+      return <NettoyageModule />;
+    case 'vente_location':
+      return <VenteLocationModule />;
+    case 'performance':
+      return <PerformanceModule />;
+    case 'messagerie':
+      return <MessagerieModule />;
     default:
       return <DashboardView />;
   }

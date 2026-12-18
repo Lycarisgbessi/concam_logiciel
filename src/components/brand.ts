@@ -15,6 +15,12 @@ export const MODULE_ACCENTS: Record<ModuleId, string> = {
   rh: '#ff4951', // corail du mot CONCAM
   assistante: '#4895c1', // bleu acier « marquage textile »
   administration: '#033a5f', // marine de la bannière
+  production: '#e76600', // orange (couleur de l'unité)
+  media: '#1995eb', // bleu ciel (couleur de l'unité)
+  nettoyage: '#0e9553', // vert (couleur de l'unité)
+  vente_location: '#7a1096', // violet (couleur de l'unité)
+  performance: '#fa8003', // ambre de l'ampoule (analyse)
+  messagerie: '#4895c1', // bleu acier (communication)
 };
 
 export function getModuleAccent(moduleId: ModuleId): string {

@@ -396,6 +396,147 @@ CREATE TABLE IF NOT EXISTS trash_items (
 
 -- Migrations idempotentes pour les bases déjà déployées
 ALTER TABLE trash_items ADD COLUMN IF NOT EXISTS payload_json JSONB;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS unite TEXT;
+ALTER TABLE stock_articles ADD COLUMN IF NOT EXISTS compartiment TEXT NOT NULL DEFAULT 'production';
+ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS compartiment TEXT NOT NULL DEFAULT 'production';
+ALTER TABLE inventories ADD COLUMN IF NOT EXISTS compartiment TEXT NOT NULL DEFAULT 'production';
+
+CREATE TABLE IF NOT EXISTS caisse_mouvements (
+  id TEXT PRIMARY KEY,
+  unite TEXT NOT NULL,
+  type TEXT NOT NULL,
+  motif TEXT NOT NULL,
+  categorie TEXT,
+  montant BIGINT NOT NULL,
+  mode TEXT NOT NULL,
+  reference TEXT,
+  recu_numero TEXT NOT NULL,
+  piece_nom TEXT,
+  commande_id TEXT,
+  auteur TEXT NOT NULL,
+  date TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS media_parutions (
+  id TEXT PRIMARY KEY,
+  support TEXT NOT NULL,
+  prestation TEXT NOT NULL,
+  client_id TEXT,
+  client_nom TEXT,
+  commande_id TEXT,
+  titre TEXT NOT NULL,
+  edition TEXT,
+  emplacement TEXT,
+  date TEXT NOT NULL,
+  montant BIGINT NOT NULL,
+  statut TEXT NOT NULL,
+  recu_numero TEXT,
+  facture_numero TEXT,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS media_ventes (
+  id TEXT PRIMARY KEY,
+  support TEXT NOT NULL,
+  quantite INTEGER NOT NULL,
+  prix_unitaire BIGINT NOT NULL,
+  client_nom TEXT NOT NULL,
+  date TEXT NOT NULL,
+  recu_numero TEXT NOT NULL,
+  montant BIGINT NOT NULL,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS nettoyage_missions (
+  id TEXT PRIMARY KEY,
+  site TEXT NOT NULL,
+  client_nom TEXT,
+  type_mission TEXT NOT NULL,
+  taille TEXT,
+  agents JSONB NOT NULL,
+  date TEXT NOT NULL,
+  statut TEXT NOT NULL,
+  montant BIGINT NOT NULL,
+  recu_numero TEXT,
+  observation TEXT,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS equipements (
+  id TEXT PRIMARY KEY,
+  unite TEXT NOT NULL,
+  nom TEXT NOT NULL,
+  categorie TEXT NOT NULL,
+  date_acquisition TEXT NOT NULL,
+  prix_achat BIGINT NOT NULL,
+  duree_amortissement_mois INTEGER NOT NULL,
+  fournisseur TEXT,
+  facture_ref TEXT,
+  etat TEXT NOT NULL,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS catalogue_items (
+  id TEXT PRIMARY KEY,
+  nom TEXT NOT NULL,
+  categorie TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  prix_vente BIGINT,
+  prix_location_jour BIGINT,
+  quantite_stock DOUBLE PRECISION NOT NULL,
+  seuil_mini DOUBLE PRECISION NOT NULL,
+  etat_location TEXT,
+  fournisseur TEXT,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vlx_transactions (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  item_nom TEXT NOT NULL,
+  quantite DOUBLE PRECISION NOT NULL,
+  destinataire TEXT NOT NULL,
+  interne BOOLEAN NOT NULL DEFAULT FALSE,
+  date TEXT NOT NULL,
+  date_fin TEXT,
+  montant BIGINT NOT NULL,
+  recu_numero TEXT,
+  statut TEXT NOT NULL,
+  auteur TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS unite_projets (
+  id TEXT PRIMARY KEY,
+  unite TEXT NOT NULL,
+  titre TEXT NOT NULL,
+  description TEXT,
+  client_nom TEXT,
+  commande_id TEXT,
+  responsable TEXT,
+  membres JSONB,
+  date_debut TEXT NOT NULL,
+  date_prevue TEXT,
+  avancement INTEGER NOT NULL DEFAULT 0,
+  budget BIGINT,
+  depenses_engagees BIGINT,
+  statut TEXT NOT NULL,
+  auteur TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  de_nom TEXT NOT NULL,
+  de_unite TEXT NOT NULL,
+  vers_unite TEXT NOT NULL,
+  vers_nom TEXT,
+  sujet TEXT NOT NULL,
+  corps TEXT NOT NULL,
+  priorite TEXT NOT NULL,
+  date TEXT NOT NULL,
+  lus_par JSONB NOT NULL
+);
 `;
 
 export async function ensurePostgresSchema(): Promise<void> {

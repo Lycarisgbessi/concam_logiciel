@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
+  ArrowLeftRight,
   Bell,
   Briefcase,
   Building2,
@@ -9,14 +10,19 @@ import {
   ClipboardList,
   Compass,
   FileText,
+  Hammer,
   HelpCircle,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
+  Newspaper,
   Package,
   Plus,
   Search,
   Settings,
+  SprayCan,
+  TrendingUp,
   Users,
   Wallet,
   Wifi,
@@ -27,20 +33,33 @@ import { useAppState } from '../context/AppStateContext';
 import { CONTEXTUAL_HELP } from '../data/seedData';
 import type { ModuleId, UserRole } from '../types/concam';
 import { filterOrdersByRLS, formatGNF, getAccessibleModulesForRole } from '../utils/businessRules';
+import { getUniteOfUser } from '../utils/stateEngine';
 import { buildPriorityFeed } from '../utils/priorityEngine';
 import { getModuleAccent } from './brand';
 import { WorkflowAssistantBanner } from './WorkflowAssistantBanner';
 
-const MODULE_NAV: { id: ModuleId; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-  { id: 'crm', label: 'CRM & Clients', icon: Users },
-  { id: 'commandes', label: 'Commandes', icon: ClipboardList },
-  { id: 'documents', label: 'Documents', icon: FileText },
-  { id: 'finances', label: 'Finances', icon: Wallet },
-  { id: 'stocks', label: 'Stocks', icon: Package },
-  { id: 'rh', label: 'RH & Prestataires', icon: Briefcase },
-  { id: 'assistante', label: 'Assistante', icon: CalendarDays },
-  { id: 'administration', label: 'Paramétrage & Audit', icon: Settings },
+const MODULE_NAV: { id: ModuleId; label: string; icon: React.FC<{ className?: string }>; groupe: 'agence' | 'unites' | 'transversal' }[] = [
+  { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, groupe: 'agence' },
+  { id: 'crm', label: 'CRM & Clients', icon: Users, groupe: 'agence' },
+  { id: 'commandes', label: 'Commandes', icon: ClipboardList, groupe: 'agence' },
+  { id: 'documents', label: 'Documents', icon: FileText, groupe: 'agence' },
+  { id: 'finances', label: 'Finances (confluence)', icon: Wallet, groupe: 'agence' },
+  { id: 'stocks', label: 'Stocks agence', icon: Package, groupe: 'agence' },
+  { id: 'rh', label: 'RH & organigramme', icon: Briefcase, groupe: 'agence' },
+  { id: 'assistante', label: 'Assistante', icon: CalendarDays, groupe: 'agence' },
+  { id: 'administration', label: 'Paramétrage & Audit', icon: Settings, groupe: 'agence' },
+  { id: 'production', label: 'Production', icon: Hammer, groupe: 'unites' },
+  { id: 'media', label: 'Média-Presse', icon: Newspaper, groupe: 'unites' },
+  { id: 'nettoyage', label: 'Nettoyage', icon: SprayCan, groupe: 'unites' },
+  { id: 'vente_location', label: 'Vente & Location', icon: ArrowLeftRight, groupe: 'unites' },
+  { id: 'performance', label: 'Performance unités', icon: TrendingUp, groupe: 'transversal' },
+  { id: 'messagerie', label: 'Messagerie interne', icon: Mail, groupe: 'transversal' },
+];
+
+const NAV_GROUPS: { id: 'agence' | 'unites' | 'transversal'; label: string }[] = [
+  { id: 'agence', label: 'Agence — Tour de contrôle' },
+  { id: 'unites', label: 'Unités opérationnelles' },
+  { id: 'transversal', label: 'Transversal' },
 ];
 
 const ROLE_OPTIONS: { role: UserRole; label: string }[] = [
@@ -99,8 +118,8 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
   const [helpOpen, setHelpOpen] = useState(false);
 
   const accessibleModules = useMemo(
-    () => getAccessibleModulesForRole(currentUser.role),
-    [currentUser.role]
+    () => getAccessibleModulesForRole(currentUser.role, getUniteOfUser(currentUser)),
+    [currentUser]
   );
 
   const canCreateOrder = ['directrice', 'assistante', 'commercial'].includes(currentUser.role);
@@ -268,41 +287,46 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Modules principaux">
-          {MODULE_NAV.filter((item) => accessibleModules.includes(item.id)).map((item) => {
-            const Icon = item.icon;
-            const isActive = activeModule === item.id;
-            const accent = getModuleAccent(item.id);
+        {/* Navigation segmentée par compartiment */}
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-3" aria-label="Modules principaux">
+          {NAV_GROUPS.map((group) => {
+            const items = MODULE_NAV.filter((item) => item.groupe === group.id && accessibleModules.includes(item.id));
+            if (items.length === 0) return null;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavigateModule(item.id)}
-                className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-white/12 text-white border border-white/15'
-                    : 'text-slate-300 hover:bg-white/6 hover:text-white border border-transparent'
-                }`}
-              >
-                {/* Barre d'accent officielle du module actif */}
-                <span
-                  aria-hidden="true"
-                  className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full transition-opacity ${
-                    isActive ? 'opacity-100' : 'opacity-0'
-                  }`}
-                  style={{ backgroundColor: accent }}
-                />
-                <span
-                  className="shrink-0 flex"
-                  style={isActive ? { color: accent } : undefined}
-                >
-                  <Icon
-                    className={`w-4 h-4 ${isActive ? '' : 'text-slate-400'}`}
-                  />
-                </span>
-                <span className="truncate">{item.label}</span>
-              </button>
+              <div key={group.id}>
+                <p className="px-2 pb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-concam-cream/45">{group.label}</p>
+                <div className="space-y-1">
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeModule === item.id;
+                    const accent = getModuleAccent(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavigateModule(item.id)}
+                        className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left font-medium transition-colors whitespace-nowrap ${
+                          isActive
+                            ? 'bg-white/12 text-white border border-white/15'
+                            : 'text-slate-300 hover:bg-white/6 hover:text-white border border-transparent'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full transition-opacity ${
+                            isActive ? 'opacity-100' : 'opacity-0'
+                          }`}
+                          style={{ backgroundColor: accent }}
+                        />
+                        <span className="shrink-0 flex" style={isActive ? { color: accent } : undefined}>
+                          <Icon className={`w-4 h-4 ${isActive ? '' : 'text-slate-400'}`} />
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
         </nav>

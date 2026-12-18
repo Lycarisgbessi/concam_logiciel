@@ -2,17 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { asc, desc, eq } from 'drizzle-orm';
 import { ensurePostgresSchema, getDb, isDatabaseConfigured } from '../db/index.ts';
+import { hashPassword } from './auth.ts';
 import {
   agendaEventsTable,
   auditLogTable,
+  caisseMouvementsTable,
+  catalogueItemsTable,
   clientsTable,
   commercialDocumentsTable,
   delegatedTasksTable,
   depensesTable,
   employeesTable,
   encaissementsTable,
+  equipementsTable,
   inventoriesTable,
   mailRecordsTable,
+  mediaParutionsTable,
+  mediaVentesTable,
+  messagesTable,
+  nettoyageMissionsTable,
   notificationsTable,
   ordersTable,
   pendingApprovalsTable,
@@ -25,10 +33,13 @@ import {
   stockMovementsTable,
   systemSettingsTable,
   trashItemsTable,
+  uniteProjetsTable,
   usersTable,
+  vlxTransactionsTable,
 } from '../db/schema.ts';
 import { INITIAL_SERVICE_FAMILIES, INITIAL_USERS } from '../data/seedData.ts';
-import type { PoleId, UserAccount, UserRole } from '../types/concam.ts';
+import type { PoleId, UniteId, UserAccount, UserRole } from '../types/concam.ts';
+import { getUniteForRole } from '../config/unites.ts';
 import {
   createDefaultSnapshot,
   executeAppAction,
@@ -105,28 +116,41 @@ async function seedPostgresDefaultsIfEmpty(): Promise<void> {
   if (!db) return;
   await ensurePostgresSchema();
 
-  const existingUsers = await db.select({ id: usersTable.id }).from(usersTable).limit(1);
-  if (existingUsers.length === 0) {
-    for (const u of INITIAL_USERS) {
-      await db
-        .insert(usersTable)
-        .values({
-          id: u.id,
-          nom: u.nom,
-          email: u.email.toLowerCase(),
-          passwordHash: null,
+  // Migration permanente : upsert les comptes seed (ajoute les responsables d'unités
+  // aux bases déjà déployées, rafraîchit rôle/libellé/unité sans toucher aux mots de passe).
+  // Les nouveaux comptes d'unité reçoivent le mot de passe de démonstration.
+  const DEMO_UNIT_PASSWORD = 'Concam-Test-2027!';
+  const DEMO_UNIT_EMAILS = new Set(['media@concam.gn', 'nettoyage@concam.gn', 'logistique@concam.gn', 'operateur@concam.gn']);
+  for (const u of INITIAL_USERS) {
+    await db
+      .insert(usersTable)
+      .values({
+        id: u.id,
+        nom: u.nom,
+        email: u.email.toLowerCase(),
+        passwordHash: DEMO_UNIT_EMAILS.has(u.email.toLowerCase()) ? hashPassword(DEMO_UNIT_PASSWORD) : null,
+        role: u.role,
+        roleLabel: u.roleLabel,
+        pole: u.pole ?? null,
+        poleLabel: u.poleLabel ?? null,
+        unite: u.unite ?? null,
+        actif: u.actif,
+        mfaActive: u.mfaActive,
+        derniereConnexion: u.derniereConnexion,
+        appareil: u.appareil,
+        initials: u.initials,
+      })
+      .onConflictDoUpdate({
+        target: usersTable.id,
+        set: {
           role: u.role,
           roleLabel: u.roleLabel,
           pole: u.pole ?? null,
           poleLabel: u.poleLabel ?? null,
-          actif: u.actif,
-          mfaActive: u.mfaActive,
-          derniereConnexion: u.derniereConnexion,
-          appareil: u.appareil,
-          initials: u.initials,
-        })
-        .onConflictDoNothing();
-    }
+          unite: u.unite ?? null,
+          updatedAt: new Date(),
+        },
+      });
   }
 
   const existingServices = await db
@@ -182,6 +206,15 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     auditRows,
     notifRows,
     trashRows,
+    caisseRows,
+    parutionRows,
+    mediaVenteRows,
+    nettoyageRows,
+    equipementRows,
+    catalogueRows,
+    transactionRows,
+    projetRows,
+    messageRows,
   ] = await Promise.all([
     txOrDb.select().from(usersTable).orderBy(asc(usersTable.id)),
     txOrDb.select().from(systemSettingsTable),
@@ -206,6 +239,15 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     txOrDb.select().from(auditLogTable).orderBy(desc(auditLogTable.seq)),
     txOrDb.select().from(notificationsTable),
     txOrDb.select().from(trashItemsTable),
+    txOrDb.select().from(caisseMouvementsTable),
+    txOrDb.select().from(mediaParutionsTable),
+    txOrDb.select().from(mediaVentesTable),
+    txOrDb.select().from(nettoyageMissionsTable),
+    txOrDb.select().from(equipementsTable),
+    txOrDb.select().from(catalogueItemsTable),
+    txOrDb.select().from(vlxTransactionsTable),
+    txOrDb.select().from(uniteProjetsTable),
+    txOrDb.select().from(messagesTable),
   ]);
 
   const driveSetting = settingsRows.find((s) => s.key === 'drive_used_mb');
@@ -221,6 +263,7 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
       roleLabel: u.roleLabel,
       pole: (u.pole as PoleId | null) || undefined,
       poleLabel: u.poleLabel || undefined,
+      unite: (u.unite as UniteId | null) || getUniteForRole(u.role as UserRole),
       actif: u.actif,
       mfaActive: u.mfaActive,
       derniereConnexion: u.derniereConnexion,
@@ -376,6 +419,7 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     })),
     stockArticles: artRows.map((a) => ({
       id: a.id,
+      compartiment: (a.compartiment as UniteId | null) ?? 'production',
       reference: a.reference,
       designation: a.designation,
       categorie: a.categorie as AppDataSnapshot['stockArticles'][number]['categorie'],
@@ -391,6 +435,7 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     })),
     stockMovements: movRows.map((m) => ({
       id: m.id,
+      compartiment: (m.compartiment as UniteId | null) ?? 'production',
       articleId: m.articleId,
       articleNom: m.articleNom,
       type: m.type as AppDataSnapshot['stockMovements'][number]['type'],
@@ -403,6 +448,7 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     })),
     inventories: invRows.map((i) => ({
       id: i.id,
+      compartiment: (i.compartiment as UniteId | null) ?? 'production',
       cycle: i.cycle as AppDataSnapshot['inventories'][number]['cycle'],
       date: i.date,
       statut: i.statut as AppDataSnapshot['inventories'][number]['statut'],
@@ -537,6 +583,134 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
       joursRestants: t.joursRestants,
       payloadJson: t.payloadJson ?? undefined,
     })),
+    caisse: caisseRows.map((c) => ({
+      id: c.id,
+      unite: c.unite as UniteId,
+      type: c.type as 'Entrée' | 'Sortie',
+      motif: c.motif,
+      categorie: c.categorie || undefined,
+      montant: c.montant,
+      mode: c.mode as AppDataSnapshot['caisse'][number]['mode'],
+      reference: c.reference || undefined,
+      recuNumero: c.recuNumero,
+      pieceNom: c.pieceNom || undefined,
+      commandeId: c.commandeId || undefined,
+      auteur: c.auteur,
+      date: c.date,
+    })),
+    parutions: parutionRows.map((p) => ({
+      id: p.id,
+      support: p.support as AppDataSnapshot['parutions'][number]['support'],
+      prestation: p.prestation as AppDataSnapshot['parutions'][number]['prestation'],
+      clientId: p.clientId || undefined,
+      clientNom: p.clientNom || undefined,
+      commandeId: p.commandeId || undefined,
+      titre: p.titre,
+      edition: p.edition || undefined,
+      emplacement: p.emplacement || undefined,
+      date: p.date,
+      montant: p.montant,
+      statut: p.statut as AppDataSnapshot['parutions'][number]['statut'],
+      recuNumero: p.recuNumero || undefined,
+      factureNumero: p.factureNumero || undefined,
+      auteur: p.auteur,
+    })),
+    mediaVentes: mediaVenteRows.map((v) => ({
+      id: v.id,
+      support: v.support as AppDataSnapshot['mediaVentes'][number]['support'],
+      quantite: v.quantite,
+      prixUnitaire: v.prixUnitaire,
+      clientNom: v.clientNom,
+      date: v.date,
+      recuNumero: v.recuNumero,
+      montant: v.montant,
+      auteur: v.auteur,
+    })),
+    missionsNettoyage: nettoyageRows.map((m) => ({
+      id: m.id,
+      site: m.site,
+      clientNom: m.clientNom || undefined,
+      typeMission: m.typeMission as AppDataSnapshot['missionsNettoyage'][number]['typeMission'],
+      taille: m.taille || undefined,
+      agents: m.agents,
+      date: m.date,
+      statut: m.statut as AppDataSnapshot['missionsNettoyage'][number]['statut'],
+      montant: m.montant,
+      recuNumero: m.recuNumero || undefined,
+      observation: m.observation || undefined,
+      auteur: m.auteur,
+    })),
+    equipements: equipementRows.map((e) => ({
+      id: e.id,
+      unite: e.unite as UniteId,
+      nom: e.nom,
+      categorie: e.categorie,
+      dateAcquisition: e.dateAcquisition,
+      prixAchat: e.prixAchat,
+      dureeAmortissementMois: e.dureeAmortissementMois,
+      fournisseur: e.fournisseur || undefined,
+      factureRef: e.factureRef || undefined,
+      etat: e.etat as AppDataSnapshot['equipements'][number]['etat'],
+      auteur: e.auteur,
+    })),
+    catalogue: catalogueRows.map((c) => ({
+      id: c.id,
+      nom: c.nom,
+      categorie: c.categorie,
+      mode: c.mode as AppDataSnapshot['catalogue'][number]['mode'],
+      prixVente: c.prixVente ?? undefined,
+      prixLocationJour: c.prixLocationJour ?? undefined,
+      quantiteStock: c.quantiteStock,
+      seuilMini: c.seuilMini,
+      etatLocation: (c.etatLocation || undefined) as AppDataSnapshot['catalogue'][number]['etatLocation'],
+      fournisseur: c.fournisseur || undefined,
+      auteur: c.auteur,
+    })),
+    transactions: transactionRows.map((t) => ({
+      id: t.id,
+      type: t.type as AppDataSnapshot['transactions'][number]['type'],
+      itemId: t.itemId,
+      itemNom: t.itemNom,
+      quantite: t.quantite,
+      destinataire: t.destinataire,
+      interne: t.interne,
+      date: t.date,
+      dateFin: t.dateFin || undefined,
+      montant: t.montant,
+      recuNumero: t.recuNumero || undefined,
+      statut: t.statut as AppDataSnapshot['transactions'][number]['statut'],
+      auteur: t.auteur,
+    })),
+    uniteProjets: projetRows.map((p) => ({
+      id: p.id,
+      unite: p.unite as UniteId,
+      titre: p.titre,
+      description: p.description || undefined,
+      clientNom: p.clientNom || undefined,
+      commandeId: p.commandeId || undefined,
+      responsable: p.responsable || undefined,
+      membres: p.membres ?? undefined,
+      dateDebut: p.dateDebut,
+      datePrevue: p.datePrevue || undefined,
+      avancement: p.avancement,
+      budget: p.budget ?? undefined,
+      depensesEngagees: p.depensesEngagees ?? undefined,
+      statut: p.statut as AppDataSnapshot['uniteProjets'][number]['statut'],
+      auteur: p.auteur,
+      createdAt: p.createdAt,
+    })),
+    messages: messageRows.map((m) => ({
+      id: m.id,
+      deNom: m.deNom,
+      deUnite: m.deUnite as UniteId,
+      versUnite: m.versUnite as AppDataSnapshot['messages'][number]['versUnite'],
+      versNom: m.versNom || undefined,
+      sujet: m.sujet,
+      corps: m.corps,
+      priorite: m.priorite as AppDataSnapshot['messages'][number]['priorite'],
+      date: m.date,
+      lusPar: m.lusPar,
+    })),
   };
 }
 
@@ -590,6 +764,7 @@ async function persistPostgresChanges(
           roleLabel: u.roleLabel,
           pole: u.pole ?? null,
           poleLabel: u.poleLabel ?? null,
+          unite: u.unite ?? getUniteForRole(u.role),
           actif: u.actif,
           mfaActive: u.mfaActive,
           derniereConnexion: u.derniereConnexion,
@@ -832,6 +1007,64 @@ async function persistPostgresChanges(
     commandeId: n.commandeId ?? null,
   }));
   await replaceSimpleTable(next.trash !== prev.trash, trashItemsTable, next.trash);
+  // ═══ Compartiments ═══
+  await replaceSimpleTable(next.caisse !== prev.caisse, caisseMouvementsTable, next.caisse, (c) => ({
+    ...c,
+    categorie: c.categorie ?? null,
+    reference: c.reference ?? null,
+    pieceNom: c.pieceNom ?? null,
+    commandeId: c.commandeId ?? null,
+  }));
+  await replaceSimpleTable(next.parutions !== prev.parutions, mediaParutionsTable, next.parutions, (p) => ({
+    ...p,
+    clientId: p.clientId ?? null,
+    clientNom: p.clientNom ?? null,
+    commandeId: p.commandeId ?? null,
+    edition: p.edition ?? null,
+    emplacement: p.emplacement ?? null,
+    recuNumero: p.recuNumero ?? null,
+    factureNumero: p.factureNumero ?? null,
+  }));
+  await replaceSimpleTable(next.mediaVentes !== prev.mediaVentes, mediaVentesTable, next.mediaVentes);
+  await replaceSimpleTable(next.missionsNettoyage !== prev.missionsNettoyage, nettoyageMissionsTable, next.missionsNettoyage, (m) => ({
+    ...m,
+    clientNom: m.clientNom ?? null,
+    taille: m.taille ?? null,
+    recuNumero: m.recuNumero ?? null,
+    observation: m.observation ?? null,
+  }));
+  await replaceSimpleTable(next.equipements !== prev.equipements, equipementsTable, next.equipements, (e) => ({
+    ...e,
+    fournisseur: e.fournisseur ?? null,
+    factureRef: e.factureRef ?? null,
+  }));
+  await replaceSimpleTable(next.catalogue !== prev.catalogue, catalogueItemsTable, next.catalogue, (c) => ({
+    ...c,
+    prixVente: c.prixVente ?? null,
+    prixLocationJour: c.prixLocationJour ?? null,
+    etatLocation: c.etatLocation ?? null,
+    fournisseur: c.fournisseur ?? null,
+  }));
+  await replaceSimpleTable(next.transactions !== prev.transactions, vlxTransactionsTable, next.transactions, (t) => ({
+    ...t,
+    dateFin: t.dateFin ?? null,
+    recuNumero: t.recuNumero ?? null,
+  }));
+  await replaceSimpleTable(next.uniteProjets !== prev.uniteProjets, uniteProjetsTable, next.uniteProjets, (p) => ({
+    ...p,
+    description: p.description ?? null,
+    clientNom: p.clientNom ?? null,
+    commandeId: p.commandeId ?? null,
+    responsable: p.responsable ?? null,
+    membres: p.membres ?? null,
+    datePrevue: p.datePrevue ?? null,
+    budget: p.budget ?? null,
+    depensesEngagees: p.depensesEngagees ?? null,
+  }));
+  await replaceSimpleTable(next.messages !== prev.messages, messagesTable, next.messages, (m) => ({
+    ...m,
+    versNom: m.versNom ?? null,
+  }));
 
   // Audit log: append-only insert of new entries in chronological order
   if (next.auditLog !== prev.auditLog && !isReset) {
@@ -874,6 +1107,7 @@ export const storage = {
           roleLabel: u.roleLabel,
           pole: (u.pole as PoleId | null) || undefined,
           poleLabel: u.poleLabel || undefined,
+          unite: (u.unite as UniteId | null) || getUniteForRole(u.role as UserRole),
           actif: u.actif,
           mfaActive: u.mfaActive,
           derniereConnexion: u.derniereConnexion,
@@ -935,6 +1169,7 @@ export const storage = {
           roleLabel: u.roleLabel,
           pole: (u.pole as PoleId | null) || undefined,
           poleLabel: u.poleLabel || undefined,
+          unite: (u.unite as UniteId | null) || getUniteForRole(u.role as UserRole),
           actif: u.actif,
           mfaActive: u.mfaActive,
           derniereConnexion: u.derniereConnexion,
@@ -994,6 +1229,7 @@ export const storage = {
               roleLabel: target.roleLabel,
               pole: (target.pole as PoleId | null) || undefined,
               poleLabel: target.poleLabel || undefined,
+              unite: (target.unite as UniteId | null) || getUniteForRole(target.role as UserRole),
               actif: target.actif,
               mfaActive: target.mfaActive,
               derniereConnexion: nowFR(),
@@ -1096,6 +1332,7 @@ export const storage = {
             roleLabel: input.roleLabel,
             pole: input.pole,
             poleLabel: input.poleLabel,
+            unite: getUniteForRole(input.role),
             actif: true,
             mfaActive: false,
             derniereConnexion: 'Jamais connecté',
@@ -1139,6 +1376,7 @@ export const storage = {
           roleLabel: input.roleLabel,
           pole: input.pole,
           poleLabel: input.poleLabel,
+          unite: getUniteForRole(input.role),
           actif: true,
           mfaActive: false,
           derniereConnexion: 'Jamais connecté',
