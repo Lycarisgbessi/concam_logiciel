@@ -8,6 +8,7 @@ import { AppStateProvider, useAppState } from './context/AppStateContext';
 import { ConcamBulbMark } from './components/ConcamLogo';
 import { AuthGate } from './components/AuthGate';
 import { WorkspaceShell } from './components/WorkspaceShell';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { DashboardView } from './components/DashboardView';
 import { CrmModule } from './components/CrmModule';
 import { OrdersModule } from './components/OrdersModule';
@@ -99,8 +100,12 @@ const RootRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <AppStateProvider>
-      <RootRouter />
-    </AppStateProvider>
+    <ErrorBoundary>
+      <AppStateProvider>
+        <ErrorBoundary>
+          <RootRouter />
+        </ErrorBoundary>
+      </AppStateProvider>
+    </ErrorBoundary>
   );
 }
