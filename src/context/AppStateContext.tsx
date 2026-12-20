@@ -677,14 +677,33 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .then(async () => {
           const tok = tokenRef.current;
           if (!tok) return;
-          const res = await fetch(`/api/actions/${encodeURIComponent(action)}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${tok}`,
-            },
-            body: JSON.stringify(payload),
-          });
+          // Réseaux intermittents (Guinée ↔ cloud) : jusqu'à 3 tentatives avec backoff
+          let res: Response | null = null;
+          let lastNetError: Error | null = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              res = await fetch(`/api/actions/${encodeURIComponent(action)}`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${tok}`,
+                },
+                body: JSON.stringify(payload),
+              });
+              lastNetError = null;
+              break;
+            } catch (netErr) {
+              lastNetError = netErr instanceof Error ? netErr : new Error(String(netErr));
+              if (attempt < 2) {
+                await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+              }
+            }
+          }
+          if (!res) {
+            showToast(`Synchronisation interrompue (réseau) — nouvelle tentative dans quelques secondes : ${action}.`, 'warning');
+            if (lastNetError) console.warn('[CONCAM] Échec sync après 3 tentatives :', lastNetError.message);
+            return;
+          }
           if (res.status === 401) {
             tokenRef.current = null;
             setAuthToken(null);
