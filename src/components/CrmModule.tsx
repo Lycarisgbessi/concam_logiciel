@@ -150,6 +150,16 @@ export const CrmModule: React.FC = () => {
     });
   }, [clients, query, segmentFilter, uniteScope, orders]);
 
+  // NB : ce hook DOIT rester avant tout retour anticipé (vue Dossier) — violation d'ordre des hooks sinon (React #300).
+  const countsUnite = useMemo(() => {
+    const c: Partial<Record<UniteScope, number>> = { tous: clients.length };
+    for (const cl of clients) {
+      const u = uniteDeClient(cl);
+      c[u] = (c[u] ?? 0) + 1;
+    }
+    return c;
+  }, [clients, uniteDeClient]);
+
   const selectedClient = clients.find((c) => c.id === selectedClientId);
 
   const openRelance = (clientId: string, clientNom: string, reste: number) => {
@@ -510,18 +520,7 @@ export const CrmModule: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-        <UniteScopeFilter
-          value={uniteScope}
-          onChange={setUniteScope}
-          counts={useMemo(() => {
-            const c: Partial<Record<UniteScope, number>> = { tous: clients.length };
-            for (const cl of clients) {
-              const u = uniteDeClient(cl);
-              c[u] = (c[u] ?? 0) + 1;
-            }
-            return c;
-          }, [clients, uniteDeClient])}
-        />
+        <UniteScopeFilter value={uniteScope} onChange={setUniteScope} counts={countsUnite} />
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
