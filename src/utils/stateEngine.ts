@@ -924,7 +924,7 @@ export function executeAppAction(
         ...newOrder.fichiersDrive,
         {
           id: `DF-${ts}-PF`,
-          nomNormalise: buildNormalizedDriveFileName('PRO_FORMA', proForma.numero, iso),
+          nomNormalise: buildNormalizedDriveFileName('PRO_FORMA', pfNumero, iso),
           sousDossier: '02_J1_PROPPOSITION',
           type: 'Facture pro forma',
           reference: proForma.numero,
@@ -936,12 +936,14 @@ export function executeAppAction(
           lienDrive: `drive://02_J1_PROPPOSITION/${proForma.numero}`,
         },
       ];
+      // Attache la pièce pro forma directement au newOrder AVANT l'insertion
+      const newOrderComplet = { ...newOrder, fichiersDrive: fichiersAvecProForma };
       const baseAvecProForma = {
         ...state,
-        orders: state.orders.map((o) => (o.id === orderId ? { ...o, fichiersDrive: fichiersAvecProForma } : o)),
+        orders: [newOrderComplet, ...state.orders],
         documents: [proForma, ...state.documents],
       };
-      const notifBaseOrder = { ...baseAvecProForma, orders: [newOrder, ...baseAvecProForma.orders], pendingApprovals: nextPending };
+      const notifBaseOrder = { ...baseAvecProForma, pendingApprovals: nextPending };
       const notifiedOrder =
         payload.remisePourcent > 5
           ? withNotifs(notifBaseOrder, [

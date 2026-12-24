@@ -532,9 +532,9 @@ export function createApiRouter() {
       }
       let texte = '';
       if (/\.pdf$/i.test(filename)) {
-        // Import ESM robuste : pdf-parse expose son moteur via default/nommé selon la cible.
-        const modPdf: any = await import('pdf-parse');
-        const pdfParse = (modPdf.default ?? modPdf.pdf ?? modPdf) as (b: Buffer) => Promise<{ text: string }>;
+        // Import direct du moteur interne (évite le mode debug auto-exécutable de pdf-parse)
+        const modPdf: any = await import('pdf-parse/lib/pdf-parse.js');
+        const pdfParse = (modPdf.default ?? modPdf) as (b: Buffer) => Promise<{ text: string }>;
         const parsed = await pdfParse(buf);
         texte = parsed.text || '';
       } else if (/\.(txt|csv|md)$/i.test(filename)) {
