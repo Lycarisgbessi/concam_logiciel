@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Bell, Check, Eye, FileText, Plus, Printer, Send, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bell, Check, Download, Eye, FileText, Mail, MessageCircle, Plus, Printer, Send, Trash2, X } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { AGENCY_IDENTITY } from '../data/seedData';
 import type { CommercialDocument, UniteId } from '../types/concam';
 import { checkInvoiceQuoteCoherence, computeHTFromTTC, formatGNF } from '../utils/businessRules';
 import { getUniteForPole } from '../config/unites';
 import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
+import { genererDocumentPdf, telechargerBlob, blobEnBase64, ouvrirWhatsApp } from '../utils/pdfDocuments';
 
 export const DocumentsModule: React.FC = () => {
   const {
     currentUser,
+    clients,
     documents,
     orders,
+    authToken,
     createCommercialDoc,
     updateDocumentStatus,
     relanceDocument,
@@ -26,6 +29,72 @@ export const DocumentsModule: React.FC = () => {
   const uniteDeDocument = (d: CommercialDocument): UniteId => {
     const o = orders.find((x) => x.id === d.commandeId);
     return o ? getUniteForPole(o.poleId) : 'agence';
+  };
+
+  // ── Export PDF / Email / WhatsApp ──
+  const genererPdf = (d: CommercialDocument): { base64: string; filename: string } => {
+    const order = orders.find((x) => x.id === d.commandeId);
+    const client = clients.find((c) => c.id === d.clientId || c.raisonSociale === d.clientNom) || null;
+    const { blob, filename } = genererDocumentPdf({ doc: d, client, commandeRef: d.commandeId || undefined, commandeTitre: order?.titre });
+    telechargerBlob(blob, filename);
+    showToast(`PDF ${d.numero} téléchargé.`);
+    return { base64: '', filename };
+  };
+  const telechargerPdfBase64 = async (d: CommercialDocument): Promise<string> => {
+    const order = orders.find((x) => x.id === d.commandeId);
+    const client = clients.find((c) => c.id === d.clientId || c.raisonSociale === d.clientNom) || null;
+    const { blob, filename } = genererDocumentPdf({ doc: d, client, commandeRef: d.commandeId || undefined, commandeTitre: order?.titre });
+    const base64 = await blobEnBase64(blob);
+    return JSON.stringify({ base64, filename });
+  };
+  const [emailDoc, setEmailDoc] = useState<CommercialDocument | null>(null);
+  const [emailTo, setEmailTo] = useState('');
+  const [emailEnvoi, setEmailEnvoi] = useState(false);
+  const ouvrirEmail = async (d: CommercialDocument) => {
+    setEmailDoc(d);
+    setEmailTo(clients.find((c) => c.id === d.clientId)?.contacts?.[0]?.email || '');
+  };
+  const envoyerEmail = async () => {
+    if (!emailDoc || !emailTo.trim()) return;
+    setEmailEnvoi(true);
+    try {
+      const payload = JSON.parse(await telechargerPdfBase64(emailDoc));
+      const res = await fetch('/api/documents/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({
+          documentId: emailDoc.id,
+          to: emailTo.trim(),
+          subject: `${emailDoc.type} ${emailDoc.numero} — CONCAM SARL`,
+          body: `Bonjour,\n\nVeuillez trouver ci-joint le document ${emailDoc.numero} (${emailDoc.type}) concernant votre commande ${emailDoc.commandeId || ''}.\n\nMontant : ${formatGNF(emailDoc.montantTTC)}\n\nCordialement,\nCONCAM SARL — « ${AGENCY_IDENTITY.slogan} »`,
+          filename: payload.filename,
+          base64: payload.base64,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Échec de l\'envoi email.', 'error');
+      } else {
+        showToast(data.message || 'Email envoyé.', 'success');
+        setEmailDoc(null);
+      }
+    } catch {
+      showToast('Erreur réseau pendant l\'envoi email.', 'error');
+    } finally {
+      setEmailEnvoi(false);
+    }
+  };
+  const envoyerWhatsApp = async (d: CommercialDocument) => {
+    // 1. Télécharger le PDF (à joindre manuellement dans WhatsApp)
+    const order = orders.find((x) => x.id === d.commandeId);
+    const client = clients.find((c) => c.id === d.clientId || c.raisonSociale === d.clientNom) || null;
+    const { blob, filename } = genererDocumentPdf({ doc: d, client, commandeRef: d.commandeId || undefined, commandeTitre: order?.titre });
+    telechargerBlob(blob, filename);
+    // 2. Ouvrir WhatsApp avec le message pré-rempli
+    const tel = client?.contacts?.[0]?.telephone || '';
+    const message = `Bonjour${client ? ` ${client.raisonSociale}` : ''}, voici votre ${d.type.toLowerCase()} ${d.numero} (${formatGNF(d.montantTTC)}) — commande ${d.commandeId || ''}. Le PDF vient d'être téléchargé, veuillez le joindre au message. — CONCAM SARL`;
+    ouvrirWhatsApp(tel, message);
+    showToast('PDF téléchargé + WhatsApp ouvert avec le message pré-rempli.', 'success');
   };
   const [previewDoc, setPreviewDoc] = useState<CommercialDocument | null>(null);
   const [createModal, setCreateModal] = useState(false);
@@ -154,8 +223,9 @@ export const DocumentsModule: React.FC = () => {
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
             {[
               { id: 'ALL', label: 'Tous' },
-              { id: 'DEVIS', label: 'Devis (DEV-)' },
-              { id: 'FACTURE', label: 'Factures (FAC-)' },
+            { id: 'DEVIS', label: 'Devis (DEV-)' },
+            { id: 'PRO_FORMA', label: 'Pro forma (PF-)' },
+            { id: 'FACTURE', label: 'Factures (FAC-)' },
               { id: 'FACTURE_ACOMPTE', label: 'Acomptes' },
               { id: 'RECU', label: 'Reçus (REC-)' },
               { id: 'BON_COMMANDE', label: 'Bons cmd' },
@@ -280,6 +350,34 @@ export const DocumentsModule: React.FC = () => {
                           Relancer ({d.relancesEnvoyees})
                         </button>
                       )}
+                    {/* Télécharger PDF / Email / WhatsApp (exigence Direction) */}
+                    <button
+                      type="button"
+                      title="Télécharger en PDF"
+                      aria-label={`Télécharger ${d.numero} en PDF`}
+                      onClick={() => genererPdf(d)}
+                      className="inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:border-concam-navy hover:text-concam-navy transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Envoyer par email (SMTP)"
+                      aria-label={`Envoyer ${d.numero} par email`}
+                      onClick={() => ouvrirEmail(d)}
+                      className="inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:border-concam-royal hover:text-concam-royal transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Envoyer par WhatsApp (télécharge le PDF et ouvre WhatsApp)"
+                      aria-label={`Envoyer ${d.numero} par WhatsApp`}
+                      onClick={() => envoyerWhatsApp(d)}
+                      className="inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 text-slate-500 hover:border-concam-green hover:text-concam-green transition-colors"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </button>
                     {['directrice', 'administrateur', 'assistante', 'comptabilite'].includes(currentUser.role) && (
                       <button
                         type="button"
@@ -531,6 +629,46 @@ export const DocumentsModule: React.FC = () => {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Modal envoi email (SMTP) ═══ */}
+      {emailDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-sm text-slate-900 inline-flex items-center gap-1.5">
+                <Mail className="w-4 h-4 text-concam-royal" /> Envoyer {emailDoc.numero} par email
+              </h3>
+              <button type="button" onClick={() => setEmailDoc(null)} aria-label="Fermer" className="text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="bg-slate-50 rounded-lg px-3 py-2 text-xs text-slate-600">
+              {emailDoc.type} · Montant TTC : <strong className="font-mono-num">{formatGNF(emailDoc.montantTTC)}</strong><br />
+              Pièce jointe PDF générée automatiquement et attachée à l'email.
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Destinataire *</label>
+              <input
+                type="email"
+                value={emailTo}
+                onChange={(e) => setEmailTo(e.target.value)}
+                placeholder="client@entreprise.gn"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-concam-sky"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEmailDoc(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600">Annuler</button>
+              <button
+                type="button"
+                disabled={emailEnvoi || !emailTo.trim()}
+                onClick={envoyerEmail}
+                className="px-3.5 py-1.5 rounded-lg concam-red-gradient text-white text-xs font-semibold hover:brightness-110 disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" /> {emailEnvoi ? 'Envoi en cours…' : 'Envoyer par email'}
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400">Envoi via le serveur SMTP configuré dans Paramétrage → Messagerie.</p>
           </div>
         </div>
       )}

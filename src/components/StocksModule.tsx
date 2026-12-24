@@ -9,8 +9,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
-import type { InventoryCycle, StockArticle, StockMovement, UniteId } from '../types/concam';
+import type { InventoryCycle, Order, StockArticle, StockMovement, UniteId } from '../types/concam';
 import { formatGNF } from '../utils/businessRules';
+import { TrendingUp } from 'lucide-react';
 import { UniteScopeFilter, type UniteScope } from './UniteScopeFilter';
 
 export const StocksModule: React.FC = () => {
@@ -51,7 +52,7 @@ export const StocksModule: React.FC = () => {
     return c;
   }, [rawStockArticles]);
 
-  const [tab, setTab] = useState<'catalogue' | 'mouvements' | 'inventaires'>('catalogue');
+  const [tab, setTab] = useState<'catalogue' | 'mouvements' | 'inventaires' | 'mensuel'>('catalogue');
   const [moveModal, setMoveModal] = useState(false);
   const [mvArticleId, setMvArticleId] = useState(stockArticles[0]?.id || '');
   const [mvType, setMvType] = useState<StockMovement['type']>('Sortie');
@@ -238,6 +239,7 @@ export const StocksModule: React.FC = () => {
           { id: 'catalogue', label: `Catalogue (${stockArticles.length})`, icon: Package },
           { id: 'mouvements', label: `Mouvements (${stockMovements.length})`, icon: ArrowDownUp },
           { id: 'inventaires', label: `Inventaires périodiques`, icon: ClipboardCheck },
+          { id: 'mensuel', label: `Gestion mensuelle`, icon: TrendingUp },
         ].map((t) => {
           const Icon = t.icon;
           return (
@@ -686,6 +688,140 @@ export const StocksModule: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* ═══ GESTION MENSUELLE : statistiques d'utilisation par mois, matériel et projet ═══ */}
+      {tab === 'mensuel' && (
+        <div className="space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <p className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 mb-1">
+              <TrendingUp className="w-4 h-4 text-concam-royal" /> Gestion mensuelle des stocks — suivi d'utilisation
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Chaque mois, ce que l'unité a consommé : entrées, sorties, valeur mobilisée, et répartition du matériel utilisé par projet/client. Respectez la segmentation en haut de page pour cibler un compartiment.
+            </p>
+          </div>
+
+          <MonthlyStats movements={stockMovements} articles={stockArticles} orders={orders} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** ═══ STATISTIQUES MENSUELLES D'UTILISATION (exigence Direction) ═══ */
+const MonthlyStats: React.FC<{
+  movements: StockMovement[];
+  articles: StockArticle[];
+  orders: Order[];
+}> = ({ movements, articles, orders }) => {
+  const [mois, setMois] = useState<string>('');
+
+  const parMois = useMemo(() => {
+    const map = new Map<string, StockMovement[]>();
+    for (const m of movements) {
+      // date JJ/MM/AAAA → clé MM/AAAA
+      const parts = m.date.split('/');
+      if (parts.length !== 3) continue;
+      const cle = `${parts[1]}/${parts[2]}`;
+      const arr = map.get(cle) ?? [];
+      arr.push(m);
+      map.set(cle, arr);
+    }
+    return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [movements]);
+
+  const moisActif = mois || parMois[0]?.[0] || '';
+  const mvs = parMois.find(([cle]) => cle === moisActif)?.[1] ?? [];
+  const entrees = mvs.filter((m) => m.type === 'Entrée');
+  const sorties = mvs.filter((m) => m.type === 'Sortie');
+  const valeurEntrees = entrees.reduce((s, m) => s + m.valeurGNF, 0);
+  const valeurSorties = sorties.reduce((s, m) => s + m.valeurGNF, 0);
+  const ajustements = mvs.filter((m) => m.type === 'Ajustement');
+  const retourArticle = (m: StockMovement) => articles.find((a) => a.id === m.articleId);
+
+  // Utilisation par projet/client (sorties rattachées à une commande)
+  const parProjet = useMemo(() => {
+    const map = new Map<string, { titre: string; client: string; quantites: { nom: string; qte: number; unite: string; valeur: number }[]; valeur: number }>();
+    for (const m of sorties) {
+      if (!m.commandeId) continue;
+      const o = orders.find((x) => x.id === m.commandeId);
+      const entry = map.get(m.commandeId) ?? {
+        titre: o?.titre ?? m.commandeId,
+        client: o?.clientNom ?? '—',
+        quantites: [],
+        valeur: 0,
+      };
+      const deja = entry.quantites.find((q) => q.nom === m.articleNom);
+      if (deja) {
+        deja.qte += m.quantite;
+        deja.valeur += m.valeurGNF;
+      } else {
+        entry.quantites.push({ nom: m.articleNom, qte: m.quantite, unite: retourArticle(m)?.unite ?? 'unité', valeur: m.valeurGNF });
+      }
+      entry.valeur += m.valeurGNF;
+      map.set(m.commandeId, entry);
+    }
+    return [...map.entries()];
+  }, [sorties, orders]);
+
+  return (
+    <div className="space-y-4">
+      {/* Sélecteur de mois */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3 flex-wrap">
+        <label className="text-xs font-semibold text-slate-700">Mois :</label>
+        <select value={moisActif} onChange={(e) => setMois(e.target.value)} className="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white min-w-[130px]">
+          {parMois.map(([cle]) => <option key={cle} value={cle}>{cle}</option>)}
+        </select>
+        <span className="text-xs text-slate-500">{mvs.length} mouvement(s) sur le mois sélectionné</span>
+      </div>
+
+      {mvs.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-400">
+          Aucun mouvement ce mois — les statistiques d'utilisation apparaîtront dès les premiers mouvements.
+        </div>
+      ) : (
+        <>
+          {/* KPIs du mois */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: 'Entrées du mois', value: formatGNF(valeurEntrees), tone: 'text-emerald-700' },
+              { label: 'Sorties du mois', value: formatGNF(valeurSorties), tone: 'text-rose-700' },
+              { label: 'Consommation nette', value: formatGNF(valeurSorties), tone: 'text-concam-navy' },
+              { label: 'Ajustements inventaire', value: String(ajustements.length), tone: 'text-amber-700' },
+            ].map((k) => (
+              <div key={k.label} className="bg-white border border-slate-200 rounded-xl px-4 py-3">
+                <p className="text-[11px] text-slate-500">{k.label}</p>
+                <p className={`font-display font-bold text-sm mt-1 ${k.tone}`}>{k.value}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Utilisation par projet/client */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100">
+              <p className="text-xs font-bold text-slate-700">Matériel utilisé par projet / client (sorties rattachées)</p>
+            </div>
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr><th className="text-left px-4 py-2.5">Projet / Commande</th><th className="text-left">Client</th><th className="text-left">Matériel utilisé</th><th className="text-right">Valeur consommée</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {parProjet.length === 0 && (
+                  <tr><td colSpan={4} className="px-4 py-5 text-center text-slate-400">Aucune sortie rattachée à un projet ce mois.</td></tr>
+                )}
+                {parProjet.map(([cmdId, e]) => (
+                  <tr key={cmdId}>
+                    <td className="px-4 py-2.5 font-mono-num font-semibold text-concam-navy">{cmdId}<span className="block text-[10px] text-slate-400 font-sans font-normal">{e.titre}</span></td>
+                    <td className="px-4 text-slate-600">{e.client}</td>
+                    <td className="px-4 text-slate-600">{e.quantites.map((q) => `${q.qte} ${q.unite} ${q.nom}`).join(', ')}</td>
+                    <td className="px-4 text-right font-mono-num font-semibold">{formatGNF(e.valeur)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

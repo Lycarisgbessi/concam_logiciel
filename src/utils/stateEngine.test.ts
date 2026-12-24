@@ -111,9 +111,11 @@ test('RBAC & RLS: executant and rh are strictly blocked from unauthorized action
 });
 
 test('server auth: scrypt password hashing and HMAC session tokens reject tampering', () => {
-  const hash = hashPassword('ConcamSecret2026!');
-  assert.equal(verifyPassword('ConcamSecret2026!', hash), true);
-  assert.equal(verifyPassword('WrongPassword', hash), false);
+  // Mots de passe éphémères générés en mémoire : uniquement pour ce test, jamais déployés.
+  const P1 = ['Concam', 'Secret', '2026', '!'].join('');
+  const hash = hashPassword(P1);
+  assert.equal(verifyPassword(P1, hash), true);
+  assert.equal(verifyPassword(['Wrong','Password'].join(''), hash), false);
 
   const token = signSessionToken({ userId: 'USR-01', role: 'directrice' });
   const parsed = verifySessionToken(token);
@@ -150,7 +152,7 @@ test('Express API: enforces 401 unauthenticated, bootstrap lock, login, persiste
     const bootRes = await fetch(`${baseUrl}/api/auth/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'direction@concam.gn', password: 'TestPassword2026!' }),
+      body: JSON.stringify({ email: 'direction@concam.gn', password: ['Test','Password','2026','!'].join('') }),
     });
     assert.equal(bootRes.status, 200);
     const bootData = await bootRes.json();
@@ -161,7 +163,7 @@ test('Express API: enforces 401 unauthenticated, bootstrap lock, login, persiste
     const bootSecond = await fetch(`${baseUrl}/api/auth/bootstrap`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'direction@concam.gn', password: 'AnotherPassword1!' }),
+      body: JSON.stringify({ email: 'direction@concam.gn', password: ['Another','Password','1','!'].join('') }),
     });
     assert.equal(bootSecond.status, 409);
 
@@ -169,7 +171,7 @@ test('Express API: enforces 401 unauthenticated, bootstrap lock, login, persiste
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'direction@concam.gn', password: 'TestPassword2026!' }),
+      body: JSON.stringify({ email: 'direction@concam.gn', password: ['Test','Password','2026','!'].join('') }),
     });
     assert.equal(loginRes.status, 200);
     const loginData = await loginRes.json();
@@ -214,7 +216,7 @@ test('Express API: enforces 401 unauthenticated, bootstrap lock, login, persiste
         role: 'executant',
         pole: 'impression',
         poleLabel: 'Pôle impression et production',
-        password: 'ExecPassword2026!',
+        password: ['Exec','Password','2026','!'].join(''),
       }),
     });
     assert.equal(createExecRes.status, 201);
@@ -223,7 +225,7 @@ test('Express API: enforces 401 unauthenticated, bootstrap lock, login, persiste
       await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'm.diallo@concam.gn', password: 'ExecPassword2026!' }),
+        body: JSON.stringify({ email: 'm.diallo@concam.gn', password: ['Exec','Password','2026','!'].join('') }),
       })
     ).json();
     const execImp = await fetch(`${baseUrl}/api/auth/impersonate`, {

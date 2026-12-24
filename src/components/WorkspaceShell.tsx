@@ -67,10 +67,15 @@ const ROLE_OPTIONS: { role: UserRole; label: string }[] = [
   { role: 'administrateur', label: 'Administrateur' },
   { role: 'assistante', label: 'Assistante de direction' },
   { role: 'commercial', label: 'Commercial' },
-  { role: 'chef_pole', label: 'Chef de pôle Impression' },
+  { role: 'resp_agence', label: 'Resp. Agence de Communication' },
+  { role: 'chef_pole', label: 'Resp. Unité de Production' },
   { role: 'executant', label: 'Exécutant (Imprimeur)' },
+  { role: 'resp_media', label: 'Resp. Unité Média-Presse' },
+  { role: 'resp_nettoyage', label: 'Resp. Unité Nettoyage' },
+  { role: 'resp_vente', label: 'Resp. Vente & Location' },
   { role: 'comptabilite', label: 'Comptabilité (Fatou B.)' },
   { role: 'rh', label: 'Ressources humaines' },
+  { role: 'operateur', label: 'Opérateur d\'Unité' },
 ];
 
 export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {

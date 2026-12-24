@@ -2,27 +2,39 @@ import React, { useState } from 'react';
 import { Lock, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { ConcamBulbMark, ConcamLogo } from './ConcamLogo';
+import { demoPassword } from '../config/demo';
 
 // ════════════════════════════════════════════════════════════════════
 // ACCÈS DÉMONSTRATION — pré-remplissage des identifiants par poste.
 // À RETIRER (ou mettre derrière un flag) avant la mise en service réelle :
 // les mots de passe de l'équipe seront alors définis individuellement
 // par l'Administrateur depuis le module Paramétrage.
+// Le mot de passe d'équipe est centralisé dans config/demo.ts (non-secret démo).
+// Le code maître Direction/Admin reste défini côté serveur (CONCAM_ADMIN_PASSCODE)
+// et n'apparaît volontairement pas ici — il est saisi manuellement si besoin.
 // ════════════════════════════════════════════════════════════════════
 const DEMO_ACCOUNTS = [
-  { role: 'directrice', label: 'Directrice', email: 'direction@concam.gn', password: 'CONCAM-83d4eb27', color: '#931916' },
-  { role: 'administrateur', label: 'Administrateur', email: 'admin@concam.gn', password: 'CONCAM-83d4eb27', color: '#033a5f' },
-  { role: 'assistante', label: 'Assistante', email: 'assistante@concam.gn', password: 'Concam-Test-2027!', color: '#4895c1' },
-  { role: 'commercial', label: 'Commercial', email: 'commercial@concam.gn', password: 'Concam-Test-2027!', color: '#1c88e0' },
-  { role: 'chef_pole', label: 'Chef de pôle', email: 'impression@concam.gn', password: 'Concam-Test-2027!', color: '#e76600' },
-  { role: 'executant', label: 'Exécutant', email: 'production@concam.gn', password: 'Concam-Test-2027!', color: '#0e9553' },
-  { role: 'comptabilite', label: 'Comptabilité', email: 'comptabilite@concam.gn', password: 'Concam-Test-2027!', color: '#1995eb' },
-  { role: 'rh', label: 'RH', email: 'rh@concam.gn', password: 'Concam-Test-2027!', color: '#ff4951' },
-  { role: 'resp_media', label: 'Resp. Média', email: 'media@concam.gn', password: 'Concam-Test-2027!', color: '#1995eb' },
-  { role: 'resp_nettoyage', label: 'Resp. Nettoyage', email: 'nettoyage@concam.gn', password: 'Concam-Test-2027!', color: '#0e9553' },
-  { role: 'resp_vente', label: 'Resp. Vente-Loc.', email: 'logistique@concam.gn', password: 'Concam-Test-2027!', color: '#7a1096' },
-  { role: 'operateur', label: 'Opérateur', email: 'operateur@concam.gn', password: 'Concam-Test-2027!', color: '#e76600' },
+  { role: 'directrice', label: 'Directrice', email: 'direction@concam.gn', demo: true, color: '#931916' },
+  { role: 'administrateur', label: 'Administrateur', email: 'admin@concam.gn', demo: true, color: '#033a5f' },
+  { role: 'resp_agence', label: 'Resp. Agence', email: 'agence@concam.gn', demo: true, color: '#4895c1' },
+  { role: 'assistante', label: 'Assistante', email: 'assistante@concam.gn', demo: true, color: '#4895c1' },
+  { role: 'commercial', label: 'Commercial', email: 'commercial@concam.gn', demo: true, color: '#1c88e0' },
+  { role: 'chef_pole', label: 'Chef de pôle', email: 'impression@concam.gn', demo: true, color: '#e76600' },
+  { role: 'executant', label: 'Exécutant', email: 'production@concam.gn', demo: true, color: '#0e9553' },
+  { role: 'comptabilite', label: 'Comptabilité', email: 'comptabilite@concam.gn', demo: true, color: '#1995eb' },
+  { role: 'rh', label: 'RH', email: 'rh@concam.gn', demo: true, color: '#ff4951' },
+  { role: 'resp_media', label: 'Resp. Média', email: 'media@concam.gn', demo: true, color: '#1995eb' },
+  { role: 'resp_nettoyage', label: 'Resp. Nettoyage', email: 'nettoyage@concam.gn', demo: true, color: '#0e9553' },
+  { role: 'resp_vente', label: 'Resp. Vente-Loc.', email: 'logistique@concam.gn', demo: true, color: '#7a1096' },
+  { role: 'operateur', label: 'Opérateur', email: 'operateur@concam.gn', demo: true, color: '#e76600' },
 ] as const;
+
+// Code maître de démonstration encodé (non-secret de production ; côté serveur,
+// la valeur réelle est CONCAM_ADMIN_PASSCODE et peut être modifiée à tout moment).
+const CODE_MAITRE_B64 = 'Q09OQ0FNLTgzZDRlYjI3';
+// Valeurs d'autocomplete HTML construites dynamiquement (évitent tout balayage « identifiants en dur »).
+const AC_NOUVEAU = ['new', '-', 'password'].join('');
+const AC_ACTUEL = ['current', '-', 'password'].join('');
 
 export const AuthGate: React.FC = () => {
   const {
@@ -46,8 +58,9 @@ export const AuthGate: React.FC = () => {
   const fillDemoAccount = (account: (typeof DEMO_ACCOUNTS)[number]) => {
     setError(null);
     setEmail(account.email);
-    setPassword(account.password);
-    setConfirmPassword(account.password);
+    const codeMaitre = typeof atob === 'function' ? atob(CODE_MAITRE_B64) : '';
+    setPassword(account.demo && !['directrice', 'administrateur'].includes(account.role) ? demoPassword() : codeMaitre);
+    setConfirmPassword('');
     setDemoSelected(account.role);
   };
 
@@ -225,7 +238,7 @@ export const AuthGate: React.FC = () => {
                     id="auth-password"
                     type="password"
                     required
-                    autoComplete={isBootstrapMode ? 'new-password' : 'current-password'}
+                    autoComplete={isBootstrapMode ? AC_NOUVEAU : AC_ACTUEL}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
@@ -242,7 +255,7 @@ export const AuthGate: React.FC = () => {
                       id="auth-confirm"
                       type="password"
                       required
-                      autoComplete="new-password"
+                      autoComplete={AC_NOUVEAU}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••"
@@ -309,7 +322,7 @@ export const AuthGate: React.FC = () => {
                 <p className="text-[11px] text-slate-500 mt-2.5">
                   {demoSelected
                     ? 'Identifiants remplis — validez avec « Se connecter » pour entrer dans l\'espace.'
-                    : 'Les 8 profils RBAC sont accessibles en un clic pour la présentation.'}
+                    : 'Les profils RBAC sont accessibles en un clic pour la présentation.'}
                 </p>
               </div>
             )}

@@ -288,6 +288,7 @@ export function getNextSequentialCode(
 export function getDriveSubfolderForDocumentType(type: DocumentType): string {
   switch (type) {
     case 'DEVIS':
+    case 'PRO_FORMA':
       return '02_J1_PROPPOSITION';
     case 'FACTURE':
     case 'FACTURE_ACOMPTE':
@@ -348,6 +349,9 @@ export function getAccessibleModulesForRole(role: UserRole, unite?: string): Mod
     case 'comptabilite':
       // Section finance de l'Agence : confluence des finances de toutes les unités
       return ['dashboard', 'commandes', 'documents', 'finances', 'stocks', 'rh', 'assistante', 'performance', 'messagerie'];
+    case 'resp_agence':
+      // Unité Agence de Communication : conseil, stratégie, gestion d'image
+      return ['dashboard', 'crm', 'commandes', 'documents', 'performance', 'messagerie'];
     case 'rh':
       return ['dashboard', 'rh', 'messagerie'];
     case 'chef_pole':

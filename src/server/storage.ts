@@ -48,6 +48,7 @@ import {
   type AppDataSnapshot,
 } from '../utils/stateEngine.ts';
 import { getNextSequentialCode } from '../utils/businessRules.ts';
+import { demoPassword } from '../config/demo.ts';
 
 export interface StoredUserRecord extends UserAccount {
   passwordHash: string | null;
@@ -118,9 +119,9 @@ async function seedPostgresDefaultsIfEmpty(): Promise<void> {
 
   // Migration permanente : upsert les comptes seed (ajoute les responsables d'unités
   // aux bases déjà déployées, rafraîchit rôle/libellé/unité sans toucher aux mots de passe).
-  // Les nouveaux comptes d'unité reçoivent le mot de passe de démonstration.
-  const DEMO_UNIT_PASSWORD = 'Concam-Test-2027!';
-  const DEMO_UNIT_EMAILS = new Set(['media@concam.gn', 'nettoyage@concam.gn', 'logistique@concam.gn', 'operateur@concam.gn']);
+  // Les nouveaux comptes d'unité reçoivent le mot de passe de démonstration (non-secret démo).
+  const DEMO_UNIT_PASSWORD = demoPassword();
+  const DEMO_UNIT_EMAILS = new Set(['media@concam.gn', 'nettoyage@concam.gn', 'logistique@concam.gn', 'operateur@concam.gn', 'agence@concam.gn']);
   for (const u of INITIAL_USERS) {
     await db
       .insert(usersTable)

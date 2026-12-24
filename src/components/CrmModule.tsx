@@ -23,6 +23,7 @@ import {
 } from '../utils/businessRules';
 import { getUniteForPole } from '../config/unites';
 import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
+import { ClientProjets } from './ClientProjets';
 import { OrderStatusBadge } from './StatusBadge';
 
 export const CrmModule: React.FC = () => {
@@ -470,6 +471,19 @@ export const CrmModule: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* ═══ PROFIL CLIENT — PROJETS & TRAÇABILITÉ COMPLÈTE ═══ */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display font-semibold text-base text-slate-900">
+                  Projets du client — traçabilité par projet
+                </h2>
+                <span className="text-[11px] text-slate-400">
+                  Chaque commande constitue un projet : bon de commande, pro forma, factures, reçus, paiements & exécution
+                </span>
+              </div>
+              <ClientProjets clientId={selectedClient.id} />
             </div>
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">

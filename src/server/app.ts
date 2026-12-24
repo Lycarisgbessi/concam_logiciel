@@ -10,6 +10,13 @@ import {
 import { storage } from './storage.ts';
 import { isDatabaseConfigured } from '../db/index.ts';
 import {
+  getSmtpConfig,
+  saveSmtpConfig,
+  masquerConfig,
+  envoyerEmailAvecPieceJointe,
+  type SmtpConfig,
+} from './mailer.ts';
+import {
   filterStateForUser,
   isActionAllowedForRole,
   type AppActionName,
@@ -89,6 +96,7 @@ const VALID_ACTIONS = new Set<string>([
   'updateUniteProjet',
   'sendMessage',
   'markMessageRead',
+  'sendDocumentByEmail',
   'markAllNotificationsRead',
   'markNotificationRead',
   'resetAllData',
@@ -99,6 +107,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   administrateur: 'Administrateur',
   assistante: 'Assistante de direction',
   commercial: 'Commercial (Agence)',
+  resp_agence: 'Responsable Agence de Communication',
   chef_pole: 'Responsable Unité de Production',
   executant: 'Opérateur de Production',
   comptabilite: 'Comptabilité (Agence)',
@@ -424,6 +433,148 @@ export function createApiRouter() {
       });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Erreur lors de la synchronisation serveur.' });
+    }
+  });
+
+  // ══════════ DOCUMENTS : ENVOI EMAIL (SMTP) / CONFIG / IMPORT BC ══════════
+
+  // Envoi d'un document commercial par email avec pièce jointe PDF.
+  router.post('/api/documents/email', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const actor = req.effectiveUser!;
+    const action = 'sendDocumentByEmail' as AppActionName;
+    if (!isActionAllowedForRole(actor.role, action)) {
+      res.status(403).json({ error: 'Accès refusé pour l\'envoi de documents par email.' });
+      return;
+    }
+    const { documentId, to, subject, body, filename, base64 } = req.body || {};
+    if (!documentId || !to || !filename || !base64) {
+      res.status(400).json({ error: 'documentId, to, filename et base64 (PDF) sont obligatoires.' });
+      return;
+    }
+    try {
+      const config = await getSmtpConfig();
+      if (!config) {
+        res.status(400).json({
+          error: 'Serveur SMTP non configuré. Renseignez les paramètres dans Paramétrage → Messagerie (SMTP) ou via les variables SMTP_HOST / SMTP_USER / SMTP_PASS.',
+        });
+        return;
+      }
+      const audit = await storage.runAction(actor, action, { documentId, to });
+      if (audit.rejected) {
+        res.status(403).json({ error: audit.errorMessage || 'Envoi refusé.' });
+        return;
+      }
+      const info = await envoyerEmailAvecPieceJointe(config, {
+        to,
+        subject: String(subject || 'CONCAM SARL — Document commercial'),
+        body: String(body || 'Veuillez trouver ci-joint votre document CONCAM SARL.'),
+        filename: String(filename),
+        base64: String(base64),
+      });
+      res.json({ ok: true, messageId: info.messageId, message: `Email envoyé à ${to} avec la pièce jointe ${filename}.` });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Échec de l\'envoi email (vérifiez la configuration SMTP).' });
+    }
+  });
+
+  // Configuration SMTP (lecture masquée — réservée Direction/Admin).
+  router.get('/api/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
+    if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
+      res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
+      return;
+    }
+    try {
+      const config = await getSmtpConfig();
+      res.json({ configured: !!config, config: config ? masquerConfig(config) : null });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur de lecture de la configuration SMTP.' });
+    }
+  });
+
+  router.post('/api/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
+    if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
+      res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
+      return;
+    }
+    const { host, port, secure, user, pass, from } = req.body || {};
+    if (!host || !user || !pass) {
+      res.status(400).json({ error: 'Hôte, utilisateur et mot de passe SMTP obligatoires.' });
+      return;
+    }
+    try {
+      const config: SmtpConfig = {
+        host: String(host),
+        port: Number(port) || 587,
+        secure: Boolean(secure),
+        user: String(user),
+        pass: String(pass),
+        from: String(from || user),
+      };
+      await saveSmtpConfig(config);
+      res.json({ ok: true, config: masquerConfig(config) });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur d\'enregistrement de la configuration SMTP.' });
+    }
+  });
+
+  // Import bon de commande : extraction texte (PDF/txt) + suggestions pour le wizard.
+  router.post('/api/orders/parse-bc', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { filename, base64 } = req.body || {};
+      if (!filename || !base64) {
+        res.status(400).json({ error: 'Fichier manquant.' });
+        return;
+      }
+      const buf = Buffer.from(String(base64), 'base64');
+      if (buf.length > 12 * 1024 * 1024) {
+        res.status(413).json({ error: 'Fichier trop volumineux (max 12 Mo).' });
+        return;
+      }
+      let texte = '';
+      if (/\.pdf$/i.test(filename)) {
+        // Import ESM robuste : pdf-parse expose son moteur via default/nommé selon la cible.
+        const modPdf: any = await import('pdf-parse');
+        const pdfParse = (modPdf.default ?? modPdf.pdf ?? modPdf) as (b: Buffer) => Promise<{ text: string }>;
+        const parsed = await pdfParse(buf);
+        texte = parsed.text || '';
+      } else if (/\.(txt|csv|md)$/i.test(filename)) {
+        texte = buf.toString('utf8');
+      } else {
+        res.status(415).json({ error: 'Formats acceptés : PDF, TXT, CSV. Pour une photo/scan, saisissez la commande manuellement.' });
+        return;
+      }
+      // Heuristiques d'extraction (bon de commande francophone)
+      const textePropre = texte.replace(/\s+/g, ' ').trim();
+      const Cherche = (...pat: RegExp[]) => {
+        for (const p of pat) {
+          const m = textePropre.match(p);
+          if (m) return m[1]?.trim() || m[0]?.trim();
+        }
+        return null;
+      };
+      const montantBrut = Cherche(
+        /(?:montant total|total ttc|total général|net à payer|total)\s*[:\-]?\s*([\d\s.,]+)\s*(?:GNF|FG|francs?)/i,
+        /([\d][\d\s]{5,}\d)\s*(?:GNF|FG)/i
+      );
+      const montant = montantBrut ? Number(montantBrut.replace(/[\s.]/g, '').replace(/,/g, '.')) || null : null;
+      const dateBrute = Cherche(
+        /(?:date|le)\s*[:\-]?\s*(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})/i,
+        /(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/
+      );
+      const refBC = Cherche(/(?:bon de commande|b.?c.? n°?|référence|réf\.?)\s*[:\-]?\s*([A-Z0-9\/-]{3,})/i);
+      const clientNom = Cherche(/(?:client|société|entreprise|commanditaire)\s*[:\-]?\s*([A-ZÉÈÀ0-9][^:;\n]{2,50})/i);
+      res.json({
+        ok: true,
+        extrait: textePropre.slice(0, 600),
+        suggestions: {
+          reference: refBC,
+          date: dateBrute,
+          montant,
+          clientNom: clientNom ? clientNom.replace(/^[-–—\s]+/, '') : null,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur lors de la lecture du bon de commande.' });
     }
   });
 

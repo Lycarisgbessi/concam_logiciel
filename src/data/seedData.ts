@@ -210,6 +210,19 @@ export const INITIAL_USERS: UserAccount[] = [
     appareil: 'Navigateur Web',
     initials: 'DS',
   },
+  {
+    id: 'USR-13',
+    nom: 'Conté Mariame',
+    email: 'agence@concam.gn',
+    role: 'resp_agence',
+    roleLabel: 'Responsable Agence de Communication',
+    unite: 'agence',
+    actif: true,
+    mfaActive: false,
+    derniereConnexion: 'Jamais connecté',
+    appareil: 'Navigateur Web',
+    initials: 'CM',
+  },
 ];
 
 export const INITIAL_SERVICE_FAMILIES: ServiceFamily[] = [

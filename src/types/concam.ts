@@ -3,6 +3,7 @@ export type UserRole =
   | 'administrateur'
   | 'assistante'
   | 'commercial'
+  | 'resp_agence'
   | 'chef_pole'
   | 'executant'
   | 'comptabilite'
@@ -61,6 +62,7 @@ export type ClientSegment = 'prospect' | 'ponctuel' | 'recurrent';
 
 export type DocumentType =
   | 'DEVIS'
+  | 'PRO_FORMA'
   | 'FACTURE'
   | 'FACTURE_ACOMPTE'
   | 'AVOIR'
@@ -126,6 +128,8 @@ export interface Client {
   codeDrive: string;
   raisonSociale: string;
   sigle?: string;
+  /** Compartiment de suivi principal (dérivé des commandes si absent). */
+  uniteSuivi?: UniteId;
   secteur: string;
   adresse: string;
   nif?: string;

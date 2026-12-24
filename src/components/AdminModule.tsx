@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   HardDrive,
   History,
   KeyRound,
   Layers,
+  Mail,
   Plus,
   RotateCcw,
   Shield,
@@ -15,8 +16,96 @@ import {
 import { useAppState } from '../context/AppStateContext';
 import type { JalonCode, PoleId, UserAccount, UserRole } from '../types/concam';
 
+/** Section Messagerie SMTP — configuration du serveur d'envoi d'emails (Direction/Admin). */
+const SectionSmtp: React.FC<{ authToken: string | null }> = ({ authToken }) => {
+  const [config, setConfig] = useState({ host: '', port: '587', secure: false, user: '', pass: '', from: '' });
+  const [configured, setConfigured] = useState(false);
+  const [chargement, setChargement] = useState(true);
+  const [enregistrement, setEnregistrement] = useState(false);
+  const [message, setMessage] = useState<{ type: 'ok' | 'err'; texte: string } | null>(null);
+
+  const charger = async () => {
+    if (!authToken) return;
+    try {
+      const res = await fetch('/api/settings/smtp', { headers: { Authorization: `Bearer ${authToken}` } });
+      const data = await res.json();
+      if (data.config) {
+        setConfig((c) => ({ ...c, host: data.config.host, port: String(data.config.port), secure: data.config.secure, user: data.config.user, from: data.config.from, pass: '' }));
+        setConfigured(true);
+      } else {
+        setConfigured(false);
+      }
+    } catch {
+      setMessage({ type: 'err', texte: 'Lecture de la configuration impossible.' });
+    } finally {
+      setChargement(false);
+    }
+  };
+  useEffect(() => { if (authToken) charger(); }, [authToken]);
+
+  const enregistrer = async () => {
+    setEnregistrement(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/settings/smtp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ ...config, port: Number(config.port) || 587, pass: config.pass || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) setMessage({ type: 'err', texte: data.error || 'Échec d\'enregistrement.' });
+      else { setMessage({ type: 'ok', texte: 'Configuration SMTP enregistrée — l\'envoi d\'emails de documents est actif.' }); setConfigured(true); }
+    } catch {
+      setMessage({ type: 'err', texte: 'Erreur réseau.' });
+    } finally {
+      setEnregistrement(false);
+    }
+  };
+
+  const champ = 'w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-concam-sky';
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <p className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
+        <Mail className="w-4 h-4 text-concam-royal" /> Messagerie (SMTP) — envoi des factures pro forma, factures et reçus par email
+      </p>
+      {chargement ? (
+        <p className="text-xs text-slate-400">Chargement…</p>
+      ) : (
+        <>
+          <div className="grid sm:grid-cols-3 gap-2">
+            <input value={config.host} onChange={(e) => setConfig({ ...config, host: e.target.value })} placeholder="Hôte SMTP (ex : smtp.gmail.com)" className={champ} />
+            <input value={config.port} onChange={(e) => setConfig({ ...config, port: e.target.value })} placeholder="Port (587)" className={champ} />
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+              <input type="checkbox" checked={config.secure} onChange={(e) => setConfig({ ...config, secure: e.target.checked })} /> SSL/TLS direct (465)
+            </label>
+            <input value={config.user} onChange={(e) => setConfig({ ...config, user: e.target.value })} placeholder="Utilisateur SMTP" className={champ} />
+            <input type="password" value={config.pass} onChange={(e) => setConfig({ ...config, pass: e.target.value })} placeholder={configured ? 'Mot de passe (déjà enregistré)' : 'Mot de passe SMTP'} className={champ} />
+            <input value={config.from} onChange={(e) => setConfig({ ...config, from: e.target.value })} placeholder="Expéditeur (ex : no-reply@concam.gn)" className={champ} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] ${configured ? 'text-emerald-700' : 'text-slate-400'}`}>
+              {configured ? '✓ SMTP configuré — envoi d\'emails de documents actif.' : 'Non configuré — les envois email sont désactivés.'}
+            </span>
+            <button
+              type="button"
+              onClick={enregistrer}
+              disabled={enregistrement || !config.host || !config.user}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg concam-red-gradient text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {enregistrement ? 'Enregistrement…' : 'Enregistrer la configuration'}
+            </button>
+          </div>
+          {message && <p className={`text-[11px] font-medium ${message.type === 'ok' ? 'text-emerald-700' : 'text-rose-700'}`}>{message.texte}</p>}
+        </>
+      )}
+    </div>
+  );
+};
+
 export const AdminModule: React.FC = () => {
   const {
+    authToken,
     serviceFamilies,
     users,
     clients,
@@ -36,7 +125,7 @@ export const AdminModule: React.FC = () => {
     showToast,
   } = useAppState();
 
-  const [tab, setTab] = useState<'services' | 'comptes' | 'drive' | 'audit' | 'corbeille'>('services');
+  const [tab, setTab] = useState<'services' | 'comptes' | 'drive' | 'smtp' | 'audit' | 'corbeille'>('services');
   const [auditFilter, setAuditFilter] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -222,6 +311,7 @@ export const AdminModule: React.FC = () => {
           { id: 'services', label: `Catalogue & Gabarits (${serviceFamilies.length})`, icon: Layers },
           { id: 'comptes', label: `Comptes & RBAC (${users.length})`, icon: Shield },
           { id: 'drive', label: 'Google Drive & Quotas', icon: HardDrive },
+          { id: 'smtp', label: 'Messagerie (SMTP)', icon: Mail },
           { id: 'audit', label: `Journal d'audit (${auditLog.length})`, icon: History },
           { id: 'corbeille', label: `Corbeille 30 j (${trash.length})`, icon: Trash2 },
         ].map((t) => {
@@ -477,6 +567,20 @@ export const AdminModule: React.FC = () => {
   04_COMPTABILITE/ · 05_STOCK/
   06_ADMINISTRATION/`}
             </pre>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Messagerie SMTP (exigence Direction — envoi email des documents) */}
+      {tab === 'smtp' && (
+        <div className="space-y-4">
+          <SectionSmtp authToken={authToken} />
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
+            <p className="font-bold text-slate-700">Comment ça marche ?</p>
+            <p>1. Configurez le serveur SMTP ci-dessus (ex. : smtp.gmail.com, port 587, avec mot de passe d'application).</p>
+            <p>2. Dans le module <strong>Documents</strong>, chaque facture pro forma, facture ou reçu dispose des boutons <strong>PDF</strong> (téléchargement direct), <strong>Email</strong> (envoi SMTP avec pièce jointe) et <strong>WhatsApp</strong> (télécharge le PDF et ouvre WhatsApp avec le message pré-rempli).</p>
+            <p>3. Les commandes enregistrées génèrent <strong>automatiquement leur facture pro forma</strong> (références PF-2026-…) avec les informations saisies.</p>
+            <p>Alternative sans SMTP : définissez les variables d'environnement SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM sur le serveur.</p>
           </div>
         </div>
       )}

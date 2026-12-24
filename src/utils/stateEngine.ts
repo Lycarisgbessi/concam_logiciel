@@ -235,6 +235,7 @@ export type AppActionName =
   | 'updateUniteProjet'
   | 'sendMessage'
   | 'markMessageRead'
+  | 'sendDocumentByEmail'
   | 'markAllNotificationsRead'
   | 'markNotificationRead'
   | 'resetAllData';
@@ -296,25 +297,25 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   markMessageRead: ['directrice', 'administrateur', 'assistante', 'commercial', 'comptabilite', 'rh', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
   resetAllData: ['directrice', 'administrateur'],
 
-  addClient: ['directrice', 'administrateur', 'assistante', 'commercial'],
-  mergeClientDuplicate: ['directrice', 'administrateur', 'assistante', 'commercial'],
-  updateProspectStatus: ['directrice', 'administrateur', 'assistante', 'commercial'],
-  logClientRelance: ['directrice', 'administrateur', 'assistante', 'commercial'],
+  addClient: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
+  mergeClientDuplicate: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
+  updateProspectStatus: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
+  logClientRelance: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
 
-  createOrder: ['directrice', 'assistante', 'commercial'],
+  createOrder: ['directrice', 'assistante', 'commercial', 'resp_agence'],
   assignOrderExecution: ['directrice', 'administrateur', 'chef_pole'],
-  validateJalon: ['directrice', 'assistante', 'commercial', 'comptabilite', 'chef_pole'],
+  validateJalon: ['directrice', 'assistante', 'commercial', 'comptabilite', 'chef_pole', 'resp_agence'],
   launchExecution: ['directrice', 'chef_pole'],
   grantDerogation: ['directrice'],
   toggleExecutionStep: ['directrice', 'chef_pole', 'executant'],
   addExecutionStep: ['directrice', 'chef_pole', 'executant'],
   confirmQualityAndDelivery: ['directrice', 'chef_pole'],
-  addRevisionToOrder: ['directrice', 'assistante', 'commercial', 'chef_pole'],
+  addRevisionToOrder: ['directrice', 'assistante', 'commercial', 'chef_pole', 'resp_agence'],
   updateOrderAmountWithV5: ['directrice', 'commercial', 'comptabilite'],
   closeOrder: ['directrice', 'assistante', 'commercial', 'comptabilite'],
   cancelOrLoseOrder: ['directrice', 'commercial'],
-  addPostClosureFollowup: ['directrice', 'assistante', 'commercial', 'chef_pole'],
-  uploadDrivePiece: ['directrice', 'administrateur', 'assistante', 'commercial', 'chef_pole', 'comptabilite', 'executant'],
+  addPostClosureFollowup: ['directrice', 'assistante', 'commercial', 'chef_pole', 'resp_agence'],
+  uploadDrivePiece: ['directrice', 'administrateur', 'assistante', 'commercial', 'chef_pole', 'comptabilite', 'executant', 'resp_agence'],
 
   handleApprovalDecision: ['directrice'],
 
@@ -327,9 +328,10 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   addRecurringCharge: ['directrice', 'comptabilite'],
   loadDefaultRecurringPresets: ['directrice', 'comptabilite'],
 
-  createCommercialDoc: ['directrice', 'assistante', 'commercial', 'comptabilite'],
-  updateDocumentStatus: ['directrice', 'assistante', 'commercial', 'comptabilite'],
-  relanceDocument: ['directrice', 'assistante', 'commercial', 'comptabilite'],
+  createCommercialDoc: ['directrice', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
+  updateDocumentStatus: ['directrice', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
+  relanceDocument: ['directrice', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
+  sendDocumentByEmail: ['directrice', 'administrateur', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
 
   addStockArticle: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
   recordStockMovement: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
@@ -846,6 +848,24 @@ export function executeAppAction(
             date: today,
             lienDrive: `drive://01_FICHE_COMMANDE/${orderId}`,
           },
+          // Bon de commande importé numériquement (si fourni) → archivé en 04_J3_BONS_COMMANDE
+          ...(payload.bonCommandeNom
+            ? [
+                {
+                  id: `DF-${ts}-BC`,
+                  nomNormalise: String(payload.bonCommandeNom).slice(0, 80),
+                  sousDossier: '04_J3_BONS_COMMANDE',
+                  type: 'Bon de commande client',
+                  reference: payload.bonCommandeRef ? String(payload.bonCommandeRef) : 'BC importé',
+                  tailleKo: Number(payload.bonCommandeKo) || 250,
+                  compresse: false,
+                  empreinte: `sha256:${ts}-bc`,
+                  auteur: actor.nom,
+                  date: today,
+                  lienDrive: `drive://04_J3_BONS_COMMANDE/${orderId}`,
+                },
+              ]
+            : []),
         ],
         driveFolderUrl: `https://drive.google.com/drive/folders/CONCAM_Gestion/01_CLIENTS/${client.codeDrive}/${orderId}`,
         piecesAttendues: ['Devis généré', 'Facture numérotée', 'Reçu acompte', 'Bon de livraison'],
@@ -871,7 +891,57 @@ export function executeAppAction(
             ]
           : state.pendingApprovals;
 
-      const notifBaseOrder = { ...state, orders: [newOrder, ...state.orders], pendingApprovals: nextPending };
+      // ═══ FACTURE PRO FORMA AUTOMATIQUE (exigence Direction) ═══
+      // Dès l'enregistrement d'une commande, le système génère la facture pro forma
+      // avec références automatiques — téléchargeable et transférable (email / WhatsApp).
+      const netProForma = Math.round(payload.montantDevis * (1 - (payload.remisePourcent || 0) / 100));
+      const tvaDefaut = 18;
+      const pfNumero = getNextSequentialCode('PF-2026-', state.documents.map((d) => d.numero), 1, 4);
+      const proForma: CommercialDocument = {
+        id: `DOC-PF-${ts}`,
+        type: 'PRO_FORMA',
+        numero: pfNumero,
+        commandeId: orderId,
+        clientId: newOrder.clientId,
+        clientNom: newOrder.clientNom,
+        dateEmission: today,
+        montantHT: computeHTFromTTC(netProForma, tvaDefaut),
+        tvaPourcent: tvaDefaut,
+        montantTTC: netProForma,
+        statut: 'VALIDÉ',
+        drivePath: `02_J1_PROPPOSITION/${buildNormalizedDriveFileName('PRO_FORMA', pfNumero, iso)}`,
+        lignes: [
+          {
+            designation: `${newOrder.titre} — Facture pro forma (commande ${orderId})`,
+            quantite: 1,
+            prixUnitaire: computeHTFromTTC(netProForma, tvaDefaut),
+          },
+        ],
+        auteur: actor.nom,
+        relancesEnvoyees: 0,
+      };
+      const fichiersAvecProForma = [
+        ...newOrder.fichiersDrive,
+        {
+          id: `DF-${ts}-PF`,
+          nomNormalise: buildNormalizedDriveFileName('PRO_FORMA', proForma.numero, iso),
+          sousDossier: '02_J1_PROPPOSITION',
+          type: 'Facture pro forma',
+          reference: proForma.numero,
+          tailleKo: 210,
+          compresse: false,
+          empreinte: `sha256:${ts}-pf`,
+          auteur: actor.nom,
+          date: today,
+          lienDrive: `drive://02_J1_PROPPOSITION/${proForma.numero}`,
+        },
+      ];
+      const baseAvecProForma = {
+        ...state,
+        orders: state.orders.map((o) => (o.id === orderId ? { ...o, fichiersDrive: fichiersAvecProForma } : o)),
+        documents: [proForma, ...state.documents],
+      };
+      const notifBaseOrder = { ...baseAvecProForma, orders: [newOrder, ...baseAvecProForma.orders], pendingApprovals: nextPending };
       const notifiedOrder =
         payload.remisePourcent > 5
           ? withNotifs(notifBaseOrder, [
@@ -883,18 +953,26 @@ export function executeAppAction(
                 rolesCibles: ['directrice' as const],
               },
             ])
-          : notifBaseOrder;
+          : withNotifs(notifBaseOrder, [
+              {
+                titre: `Facture pro forma ${proForma.numero} générée — ${orderId}`,
+                message: `${actor.nom} a enregistré la commande et généré automatiquement la facture pro forma de ${formatGNF(netProForma)} (TVA ${tvaDefaut} %) — téléchargeable et transférable par email/WhatsApp.`,
+                type: 'validation' as const,
+                commandeId: orderId,
+                rolesCibles: ['directrice' as const, 'comptabilite' as const],
+              },
+            ]);
       const next = withAudit(
         notifiedOrder,
         'COMMANDE_CREEE',
         orderId,
-        `Le ${today}, ${actor.nom} (${actor.roleLabel}) a enregistré la commande ${orderId} « ${newOrder.titre} », routée vers ${service.poleLabel}, dossier Drive créé.`,
+        `Le ${today}, ${actor.nom} (${actor.roleLabel}) a enregistré la commande ${orderId} « ${newOrder.titre} », routée vers ${service.poleLabel}, dossier Drive créé et facture pro forma ${proForma.numero} générée automatiquement.`,
         { commandeId: orderId }
       );
       return {
         nextState: next,
-        result: newOrder,
-        toast: { text: `Commande ${orderId} enregistrée, routée vers ${service.poleLabel} et dossier Drive créé.`, type: 'success' },
+        result: { ...newOrder, proForma },
+        toast: { text: `Commande ${orderId} enregistrée, routée vers ${service.poleLabel} — facture pro forma ${proForma.numero} générée automatiquement.`, type: 'success' },
       };
     }
 
@@ -1560,6 +1638,7 @@ export function executeAppAction(
       const order = state.orders.find((o) => o.id === commandeId);
       const prefixMap: Record<CommercialDocument['type'], string> = {
         DEVIS: 'DEV',
+        PRO_FORMA: 'PF',
         FACTURE: 'FAC',
         FACTURE_ACOMPTE: 'FAC',
         AVOIR: 'AVR',
@@ -3210,6 +3289,29 @@ export function executeAppAction(
         m.id === messageId && !m.lusPar.includes(actor.nom) ? { ...m, lusPar: [...m.lusPar, actor.nom] } : m
       );
       return { nextState: { ...state, messages }, result: true };
+    }
+
+    case 'sendDocumentByEmail': {
+      // Audit de l'envoi (le transport SMTP effectif est géré par l'endpoint serveur).
+      const documentId = String(payload?.documentId || '');
+      const to = String(payload?.to || '').trim();
+      const target = state.documents.find((d) => d.id === documentId);
+      if (!target) {
+        const errorMessage = 'Document introuvable.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
+        const errorMessage = 'Adresse email du destinataire invalide.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const next = withAudit(
+        state,
+        'DOCUMENT_ENVOYE_EMAIL',
+        target.numero,
+        `Le ${today}, ${actor.nom} a envoyé le document ${target.numero} (${target.type}, ${formatGNF(target.montantTTC)}) par email à ${to}.`,
+        { commandeId: target.commandeId }
+      );
+      return { nextState: next, result: { ok: true }, toast: { text: `Document ${target.numero} envoyé par email à ${to}.`, type: 'success' } };
     }
 
     case 'resetAllData': {

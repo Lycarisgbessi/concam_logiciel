@@ -69,6 +69,8 @@ interface AppContextValue {
   envPasscodeActive: boolean;
   suggestedAdminEmail?: string;
   authUser: UserAccount | null;
+  /** Token de session (usage interne : appels directs aux endpoints serveur). */
+  authToken: string | null;
   claimInitialPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
@@ -269,6 +271,10 @@ interface AppContextValue {
     delaiSouhaite: string;
     montantDevis: number;
     remisePourcent: number;
+    /** Bon de commande importé numériquement (archivé en 04_J3_BONS_COMMANDE). */
+    bonCommandeNom?: string;
+    bonCommandeRef?: string;
+    bonCommandeKo?: number;
   }) => Order | null;
   assignOrderExecution: (orderId: string, executantAssigne: string, deadlineInterne: string) => void;
   validateJalon: (orderId: string, code: JalonCode, pieceRef?: string) => void;
@@ -1027,6 +1033,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         envPasscodeActive,
         suggestedAdminEmail,
         authUser,
+        authToken,
         claimInitialPassword,
         loginWithPassword,
         logout,

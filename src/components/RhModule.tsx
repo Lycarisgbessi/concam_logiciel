@@ -4,6 +4,7 @@ import {
   Briefcase,
   CheckCircle2,
   Lock,
+  Network,
   Plus,
   Users,
   X,
@@ -13,6 +14,7 @@ import type { Employee, PoleId, UniteId } from '../types/concam';
 import { formatGNF, getDaysUntilDate } from '../utils/businessRules';
 import { getUniteForPole } from '../config/unites';
 import { UniteScopeFilter, UniteBadge, type UniteScope } from './UniteScopeFilter';
+import { Organigramme } from './Organigramme';
 
 export const RhModule: React.FC = () => {
   const {
@@ -46,7 +48,7 @@ export const RhModule: React.FC = () => {
     return c;
   }, [rawEmployees]);
 
-  const [tab, setTab] = useState<'employes' | 'prestataires'>('employes');
+  const [tab, setTab] = useState<'organigramme' | 'employes' | 'prestataires'>('organigramme');
   const [missionModal, setMissionModal] = useState(false);
   const [mProviderId, setMProviderId] = useState(providers[0]?.id || '');
   const [mCmdId, setMCmdId] = useState(orders[0]?.id || '');
@@ -224,6 +226,16 @@ export const RhModule: React.FC = () => {
       <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
         <button
           type="button"
+          onClick={() => setTab('organigramme')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg ${
+            tab === 'organigramme' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Network className="w-3.5 h-3.5" />
+          Organigramme
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('employes')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg ${
             tab === 'employes' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -243,6 +255,13 @@ export const RhModule: React.FC = () => {
           Prestataires & Missions ({missions.length})
         </button>
       </div>
+
+      {/* ═══ ORGANIGRAMME ERGONOMIQUE INTERACTIF (exigence Direction) ═══ */}
+      {tab === 'organigramme' && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
+          <Organigramme />
+        </div>
+      )}
 
       {tab === 'employes' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

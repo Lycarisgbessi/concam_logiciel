@@ -23,6 +23,7 @@ export const NewOrderWizard: React.FC = () => {
     setOpenNewOrderWizard,
     clients,
     serviceFamilies,
+    authToken,
     addClient,
     createOrder,
     setActiveModule,
@@ -46,6 +47,11 @@ export const NewOrderWizard: React.FC = () => {
   const [qcRaisonSociale, setQcRaisonSociale] = useState('');
   const [qcContactNom, setQcContactNom] = useState('');
   const [qcTel, setQcTel] = useState('');
+
+  // ═══ IMPORT BON DE COMMANDE (fichier numérique → extraction → pré-remplissage) ═══
+  const [bcFichier, setBcFichier] = useState<{ nom: string; base64: string } | null>(null);
+  const [bcEnCours, setBcEnCours] = useState(false);
+  const [bcSuggestions, setBcSuggestions] = useState<string | null>(null);
 
   // Sync default clientId when clients list updates
   useEffect(() => {
@@ -208,6 +214,7 @@ export const NewOrderWizard: React.FC = () => {
       delaiSouhaite: delaiSouhaite.trim(),
       montantDevis: numericMontant,
       remisePourcent: numericRemise,
+      bonCommandeNom: bcFichier?.nom,
     });
     if (!created) return;
     localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -216,11 +223,51 @@ export const NewOrderWizard: React.FC = () => {
     setQuantites('');
     setMontantDevis('');
     setRemisePourcent('0');
+    setBcFichier(null);
+    setBcSuggestions(null);
     setStep(1);
     setDraftRestored(false);
     setOpenNewOrderWizard(false);
     setActiveModule('commandes');
     setSelectedOrderId(created.id);
+  };
+
+  /** IMPORT BON DE COMMANDE : lit le fichier numérique, extrait les infos côté serveur, pré-remplit le wizard. */
+  const importerBonDeCommande = async (file: File) => {
+    setBcEnCours(true);
+    setBcSuggestions(null);
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i += 0x8000) binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      const base64 = btoa(binary);
+      const res = await fetch('/api/orders/parse-bc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ filename: file.name, base64 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBcSuggestions(`Échec : ${data.error || 'lecture impossible.'}`);
+        return;
+      }
+      const s = data.suggestions || {};
+      if (s.clientNom) {
+        const c = clients.find((x) => x.raisonSociale.toLowerCase().includes(String(s.clientNom).toLowerCase()));
+        if (c) setClientId(c.id);
+      }
+      if (s.montant) setMontantDevis(String(s.montant));
+      if (s.date) setDelaiSouhaite(s.date);
+      if (s.reference) setTitre((t) => t || `Commande ${s.reference}`);
+      setBcFichier({ nom: file.name, base64 });
+      setBcSuggestions(
+        `Bon de commande analysé ✓ — réf. ${s.reference || 'non détectée'}, montant ${s.montant ? Number(s.montant).toLocaleString('fr-FR') : 'non détecté'} GNF, date ${s.date || 'non détectée'}. Vérifiez et complétez les champs avant création.`
+      );
+    } catch (e) {
+      setBcSuggestions(`Échec de lecture : ${e instanceof Error ? e.message : 'erreur inconnue'}.`);
+    } finally {
+      setBcEnCours(false);
+    }
   };
 
   const STEPS = [
@@ -331,6 +378,21 @@ export const NewOrderWizard: React.FC = () => {
                       <UserPlus className="w-3.5 h-3.5" />
                       {showQuickClient ? 'Masquer création rapide' : 'Nouveau client rapide'}
                     </button>
+                  </div>
+                  {/* ═══ IMPORT BON DE COMMANDE NUMÉRIQUE ═══ */}
+                  <div className="border border-dashed border-concam-royal/50 rounded-lg p-2.5 mb-2 bg-concam-sky/5">
+                    <p className="text-[11px] font-semibold text-slate-700 mb-1.5">
+                      Bon de commande client ? Importez-le : le système extrait les informations et pré-remplit la commande.
+                    </p>
+                    <input
+                      type="file"
+                      accept=".pdf,.txt,.csv"
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) importerBonDeCommande(f); e.target.value = ''; }}
+                      className="w-full text-[11px] text-slate-600 file:mr-2 file:px-2.5 file:py-1 file:rounded-lg file:border-0 file:bg-concam-navy file:text-white file:text-[11px] file:font-semibold file:cursor-pointer"
+                    />
+                    {bcEnCours && <p className="text-[11px] text-concam-royal mt-1.5">Analyse du bon de commande en cours…</p>}
+                    {bcSuggestions && <p className="text-[11px] text-concam-green font-medium mt-1.5">{bcSuggestions}</p>}
+                    {bcFichier && <p className="text-[10px] text-slate-500 mt-1">Pièce archivée à la création : 04_J3_BONS_COMMANDE/ — {bcFichier.nom}</p>}
                   </div>
                   <select
                     id="wizard-client"
