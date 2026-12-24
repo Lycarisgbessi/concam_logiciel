@@ -439,7 +439,7 @@ export function createApiRouter() {
   // ══════════ DOCUMENTS : ENVOI EMAIL (SMTP) / CONFIG / IMPORT BC ══════════
 
   // Envoi d'un document commercial par email avec pièce jointe PDF.
-  router.post('/api/documents/email', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/documents/email', requireAuth, async (req: AuthenticatedRequest, res) => {
     const actor = req.effectiveUser!;
     const action = 'sendDocumentByEmail' as AppActionName;
     if (!isActionAllowedForRole(actor.role, action)) {
@@ -478,7 +478,7 @@ export function createApiRouter() {
   });
 
   // Configuration SMTP (lecture masquée — réservée Direction/Admin).
-  router.get('/api/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.get('/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
     if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
       res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
       return;
@@ -491,7 +491,7 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/api/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/settings/smtp', requireAuth, async (req: AuthenticatedRequest, res) => {
     if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
       res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
       return;
@@ -518,7 +518,7 @@ export function createApiRouter() {
   });
 
   // Import bon de commande : extraction texte (PDF/txt) + suggestions pour le wizard.
-  router.post('/api/orders/parse-bc', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/orders/parse-bc', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const { filename, base64 } = req.body || {};
       if (!filename || !base64) {
