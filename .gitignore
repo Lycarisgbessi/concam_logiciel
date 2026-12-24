@@ -14,3 +14,5 @@ api/index.js
 
 .vercel
 .env*
+.mimosa
+nul
