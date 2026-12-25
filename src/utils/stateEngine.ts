@@ -6,6 +6,7 @@ import type {
   CaisseMouvement,
   Client,
   ClientRevision,
+  CommandeWeb,
   CommercialDocument,
   DelegatedTask,
   DeletedItem,
@@ -31,6 +32,7 @@ import type {
   RecurringChargeTemplate,
   ResourceReservation,
   ServiceFamily,
+  SiteStatistique,
   StockArticle,
   StockMovement,
   UniteId,
@@ -40,6 +42,7 @@ import type {
   VlxTransaction,
 } from '../types/concam.ts';
 import { getUniteForPole, getUniteForRole, isRoleAgence, UNITES } from '../config/unites.ts';
+import { SITES_MEDIA, nomSite } from '../config/sitesMedia.ts';
 import {
   INITIAL_AGENDA,
   INITIAL_AUDIT_LOG,
@@ -118,6 +121,10 @@ export interface AppDataSnapshot {
   transactions: VlxTransaction[];
   uniteProjets: UniteProjet[];
   messages: MessageInterne[];
+  /** Statistiques de visites des sites web du groupe média (1 ligne/site/jour). */
+  siteStats: SiteStatistique[];
+  /** Commandes passées directement sur les sites web (avant conversion en commande officielle). */
+  commandesWeb: CommandeWeb[];
 }
 
 export function createDefaultSnapshot(includeSeedUsers = true): AppDataSnapshot {
@@ -159,6 +166,8 @@ export function createDefaultSnapshot(includeSeedUsers = true): AppDataSnapshot 
     transactions: [],
     uniteProjets: [],
     messages: [],
+    siteStats: [],
+    commandesWeb: [],
   };
 }
 
@@ -236,6 +245,10 @@ export type AppActionName =
   | 'sendMessage'
   | 'markMessageRead'
   | 'sendDocumentByEmail'
+  | 'ingestWebStats'
+  | 'receiveWebOrder'
+  | 'convertirCommandeWeb'
+  | 'archiverCommandeWeb'
   | 'markAllNotificationsRead'
   | 'markNotificationRead'
   | 'resetAllData';
@@ -332,6 +345,12 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   updateDocumentStatus: ['directrice', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
   relanceDocument: ['directrice', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
   sendDocumentByEmail: ['directrice', 'administrateur', 'assistante', 'commercial', 'comptabilite', 'resp_agence'],
+
+  // ═══ Unité Média — sites web (ingestion externe + conversion) ═══
+  ingestWebStats: ['directrice', 'administrateur', 'resp_media'],
+  receiveWebOrder: ['directrice', 'administrateur', 'resp_media'],
+  convertirCommandeWeb: ['directrice', 'administrateur', 'resp_media', 'commercial'],
+  archiverCommandeWeb: ['directrice', 'administrateur', 'resp_media'],
 
   addStockArticle: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'resp_media', 'resp_nettoyage', 'resp_vente'],
   recordStockMovement: ['directrice', 'assistante', 'comptabilite', 'chef_pole', 'executant', 'resp_media', 'resp_nettoyage', 'resp_vente', 'operateur'],
@@ -499,6 +518,9 @@ export function filterStateForUser(snapshot: AppDataSnapshot, user: UserAccount)
     transactions: visibleTransactions,
     uniteProjets: visibleUniteProjets,
     messages: visibleMessages,
+    // Sites web média : visibles par l'Administration et l'unité Média
+    siteStats: isUnite('media') ? snapshot.siteStats : [],
+    commandesWeb: isUnite('media') ? snapshot.commandesWeb : [],
   };
 }
 
@@ -3316,6 +3338,178 @@ export function executeAppAction(
       return { nextState: next, result: { ok: true }, toast: { text: `Document ${target.numero} envoyé par email à ${to}.`, type: 'success' } };
     }
 
+    // ══════════════════ MÉDIA — SITES WEB (ingestion + conversion) ══════════════════
+
+    case 'ingestWebStats': {
+      const site = String(payload?.site || '');
+      if (!SITES_MEDIA.some((s) => s.id === site)) {
+        const errorMessage = `Site inconnu : ${site}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const dateISO = String(payload?.date || now.toISOString().slice(0, 10));
+      const visites = Math.max(0, Math.round(Number(payload?.visites) || 0));
+      const visiteurs = Math.max(0, Math.round(Number(payload?.visiteurs) || 0));
+      const pagesVues = Math.max(0, Math.round(Number(payload?.pagesVues) || 0));
+      if (visites <= 0 && visiteurs <= 0 && pagesVues <= 0) {
+        const errorMessage = 'Statistiques vides : au moins un compteur doit être renseigné.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const existante = state.siteStats.find((s) => s.site === site && s.date === dateISO);
+      const ligne: SiteStatistique = existante
+        ? { ...existante, visites, visiteursUniques: visiteurs, pagesVues, heurePointe: payload.heurePointe || existante.heurePointe, misAJour: nowStr }
+        : {
+            id: `WST-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+            site,
+            date: dateISO,
+            visites,
+            visiteursUniques: visiteurs,
+            pagesVues,
+            heurePointe: payload.heurePointe || undefined,
+            misAJour: nowStr,
+          };
+      const siteStats = existante
+        ? state.siteStats.map((s) => (s.id === existante.id ? ligne : s))
+        : [ligne, ...state.siteStats];
+      const next = withAudit(
+        { ...state, siteStats },
+        existante ? 'WEB_STATS_MAJ' : 'WEB_STATS_INGEST',
+        `${site} · ${dateISO}`,
+        `Le ${today}, ${actor.nom} a ${existante ? 'mis à jour' : 'transmis'} les statistiques de visites de ${site} (${dateISO}) : ${visites} visite(s), ${visiteurs} visiteur(s) unique(s).`
+      );
+      return { nextState: next, result: ligne, toast: { text: `Statistiques ${site} enregistrées (${visites} visites).`, type: 'success' } };
+    }
+
+    case 'receiveWebOrder': {
+      const site = String(payload?.site || '');
+      if (!SITES_MEDIA.some((s) => s.id === site)) {
+        const errorMessage = `Site inconnu : ${site}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const service = String(payload?.service || '').trim();
+      const clientNom = String(payload?.clientNom || '').trim();
+      if (!service || !clientNom) {
+        const errorMessage = 'Commande web incomplète : service et nom du client obligatoires.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const commande: CommandeWeb = {
+        id: `WCM-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
+        site,
+        service,
+        clientNom,
+        clientEmail: payload.clientEmail || undefined,
+        clientTel: payload.clientTel || undefined,
+        montant: Math.max(0, Math.round(Number(payload?.montant) || 0)),
+        details: payload.details || undefined,
+        statut: 'NOUVELLE',
+        recuLe: nowStr,
+        lu: false,
+      };
+      const next = withAudit(
+        withNotifs(
+          { ...state, commandesWeb: [commande, ...state.commandesWeb] },
+          [
+            {
+              titre: `Commande web reçue — ${nomSite(site)}`,
+              message: `${clientNom} a commandé « ${service} » (${formatGNF(commande.montant)}) sur ${nomSite(site)}. À convertir en commande officielle.`,
+              type: 'validation' as const,
+              rolesCibles: ['resp_media' as const, 'directrice' as const],
+            },
+          ]
+        ),
+        'WEB_ORDER_RECUE',
+        commande.id,
+        `Le ${today}, le site ${site} a transmis une commande web de ${clientNom} : ${service} (${formatGNF(commande.montant)}).`
+      );
+      return { nextState: next, result: commande, toast: { text: `Commande web reçue et notifiée à l'unité Média.`, type: 'success' } };
+    }
+
+    case 'convertirCommandeWeb': {
+      const commandeWebId = String(payload?.commandeWebId || '');
+      const serviceId = String(payload?.serviceId || 'SRV-07');
+      const target = state.commandesWeb.find((c) => c.id === commandeWebId);
+      if (!target) return { nextState: state, result: false };
+      if (target.statut !== 'NOUVELLE') {
+        const errorMessage = `Cette commande web est déjà ${target.statut.toLowerCase()}.`;
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      // Résout ou crée le client à partir des coordonnées web
+      let client = state.clients.find(
+        (c) =>
+          (target.clientEmail && c.contacts.some((ct) => ct.email && ct.email.toLowerCase() === String(target.clientEmail).toLowerCase())) ||
+          (target.clientTel && c.contacts.some((ct) => ct.telephone.replace(/\D/g, '').endsWith(String(target.clientTel).replace(/\D/g, '').slice(-8))))
+      );
+      let working = state;
+      if (!client) {
+        const res = executeAppAction(working, actor, 'addClient', {
+          raisonSociale: target.clientNom,
+          secteur: 'Client web — ' + nomSite(target.site),
+          adresse: 'Conakry, Guinée',
+          modePaiementHabituel: 'Orange Money',
+          conditionsCommerciales: 'Acompte 50 % (commande web)',
+          segment: 'ponctuel',
+          commercialReferent: actor.nom,
+          notesInternes: `Créé automatiquement depuis une commande web sur ${nomSite(target.site)} du ${today}.`,
+          contacts: [
+            {
+              id: `CT-${ts}`,
+              nom: target.clientNom,
+              fonction: 'Client en ligne',
+              telephone: target.clientTel || '',
+              email: target.clientEmail || '',
+            },
+          ],
+        });
+        working = res.nextState;
+        client = res.result as Client;
+      }
+      // Crée la commande officielle (le chemin unique s'applique : jalons + pro forma auto)
+      const delaiDefaut = new Date(ts + 45 * 86400000).toLocaleDateString('fr-FR');
+      const resOrder = executeAppAction(working, actor, 'createOrder', {
+        clientId: client.id,
+        serviceId,
+        titre: `[Web ${nomSite(target.site)}] ${target.service} — ${target.clientNom}`,
+        descriptionBesoin: target.details || `Commande passée en ligne sur ${nomSite(target.site)}.`,
+        quantites: '1',
+        delaiSouhaite: payload.delaiSouhaite || delaiDefaut,
+        montantDevis: target.montant,
+        remisePourcent: 0,
+      });
+      if ((resOrder.result as any)?.id === undefined) {
+        const errorMessage = 'La création de la commande officielle a échoué.';
+        return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
+      }
+      const commandeId = (resOrder.result as any).id as string;
+      const commandesWeb = state.commandesWeb.map((c) =>
+        c.id === commandeWebId ? { ...c, statut: 'CONVERTIE' as const, commandeId } : c
+      );
+      const next = withAudit(
+        resOrder.nextState,
+        'WEB_ORDER_CONVERTIE',
+        commandeId,
+        `Le ${today}, ${actor.nom} a converti la commande web ${target.service} (${target.clientNom}) en commande officielle ${commandeId}.`,
+        { commandeId }
+      );
+      return {
+        nextState: next,
+        result: { commandeId },
+        toast: { text: `Commande web convertie en ${commandeId} — chemin unique activé avec pro forma automatique.`, type: 'success' },
+      };
+    }
+
+    case 'archiverCommandeWeb': {
+      const commandeWebId = String(payload?.commandeWebId || '');
+      const commandesWeb = state.commandesWeb.map((c) =>
+        c.id === commandeWebId ? { ...c, statut: 'ARCHIVÉE' as const } : c
+      );
+      const next = withAudit(
+        { ...state, commandesWeb },
+        'WEB_ORDER_ARCHIVEE',
+        commandeWebId,
+        `Le ${today}, ${actor.nom} a archivé la commande web ${commandeWebId}.`
+      );
+      return { nextState: next, result: true, toast: { text: 'Commande web archivée.', type: 'success' } };
+    }
+
     case 'resetAllData': {
       const next: AppDataSnapshot = {
         users: state.users.length > 0 ? state.users : INITIAL_USERS.map((u) => ({ ...u })),
@@ -3355,6 +3549,8 @@ export function executeAppAction(
         transactions: [],
         uniteProjets: [],
         messages: [],
+        siteStats: [],
+        commandesWeb: [],
       };
       return {
         nextState: next,

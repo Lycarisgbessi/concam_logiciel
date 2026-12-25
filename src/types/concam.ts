@@ -676,3 +676,44 @@ export interface MessageInterne {
   date: string;
   lusPar: string[];
 }
+
+// ══════════════ UNITÉ MÉDIA — SITES WEB & COMMANDES EN LIGNE ══════════════
+
+/** Site web du groupe média (alimente les statistiques et les commandes en ligne). */
+export interface SiteMedia {
+  id: string;
+  nom: string;
+  url: string;
+  enConstruction?: boolean;
+}
+
+/** Statistiques de visites quotidiennes d'un site (transmises par le site). */
+export interface SiteStatistique {
+  id: string;
+  site: string;
+  /** Date ISO AAAA-MM-JJ (une ligne par site et par jour). */
+  date: string;
+  visites: number;
+  visiteursUniques: number;
+  pagesVues: number;
+  /** Heure(s) de plus forte fréquentation. */
+  heurePointe?: string;
+  misAJour: string;
+}
+
+/** Commande passée directement sur un des sites web du groupe. */
+export interface CommandeWeb {
+  id: string;
+  site: string;
+  service: string;
+  clientNom: string;
+  clientEmail?: string;
+  clientTel?: string;
+  montant: number;
+  details?: string;
+  statut: 'NOUVELLE' | 'CONVERTIE' | 'ARCHIVÉE';
+  /** Commande officielle créée dans le chemin unique après conversion. */
+  commandeId?: string;
+  recuLe: string;
+  lu: boolean;
+}

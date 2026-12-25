@@ -10,6 +10,7 @@ import {
   catalogueItemsTable,
   clientsTable,
   commercialDocumentsTable,
+  commandesWebTable,
   delegatedTasksTable,
   depensesTable,
   employeesTable,
@@ -23,6 +24,7 @@ import {
   nettoyageMissionsTable,
   notificationsTable,
   ordersTable,
+  siteStatsTable,
   pendingApprovalsTable,
   providerMissionsTable,
   providersTable,
@@ -216,6 +218,8 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     transactionRows,
     projetRows,
     messageRows,
+    siteStatRows,
+    commandeWebRows,
   ] = await Promise.all([
     txOrDb.select().from(usersTable).orderBy(asc(usersTable.id)),
     txOrDb.select().from(systemSettingsTable),
@@ -249,6 +253,8 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
     txOrDb.select().from(vlxTransactionsTable),
     txOrDb.select().from(uniteProjetsTable),
     txOrDb.select().from(messagesTable),
+    txOrDb.select().from(siteStatsTable),
+    txOrDb.select().from(commandesWebTable),
   ]);
 
   const driveSetting = settingsRows.find((s) => s.key === 'drive_used_mb');
@@ -712,6 +718,30 @@ async function loadPostgresSnapshot(txOrDb: NonNullable<ReturnType<typeof getDb>
       date: m.date,
       lusPar: m.lusPar,
     })),
+    siteStats: siteStatRows.map((s) => ({
+      id: s.id,
+      site: s.site,
+      date: s.date,
+      visites: s.visites,
+      visiteursUniques: s.visiteurs,
+      pagesVues: s.pagesVues,
+      heurePointe: s.heurePointe || undefined,
+      misAJour: s.misAJour,
+    })),
+    commandesWeb: commandeWebRows.map((c) => ({
+      id: c.id,
+      site: c.site,
+      service: c.service,
+      clientNom: c.clientNom,
+      clientEmail: c.clientEmail || undefined,
+      clientTel: c.clientTel || undefined,
+      montant: c.montant,
+      details: c.details || undefined,
+      statut: c.statut as AppDataSnapshot['commandesWeb'][number]['statut'],
+      commandeId: c.commandeId || undefined,
+      recuLe: c.recuLe,
+      lu: c.lu,
+    })),
   };
 }
 
@@ -1065,6 +1095,17 @@ async function persistPostgresChanges(
   await replaceSimpleTable(next.messages !== prev.messages, messagesTable, next.messages, (m) => ({
     ...m,
     versNom: m.versNom ?? null,
+  }));
+  await replaceSimpleTable(next.siteStats !== prev.siteStats, siteStatsTable, next.siteStats, (s) => ({
+    ...s,
+    heurePointe: s.heurePointe ?? null,
+  }));
+  await replaceSimpleTable(next.commandesWeb !== prev.commandesWeb, commandesWebTable, next.commandesWeb, (c) => ({
+    ...c,
+    clientEmail: c.clientEmail ?? null,
+    clientTel: c.clientTel ?? null,
+    details: c.details ?? null,
+    commandeId: c.commandeId ?? null,
   }));
 
   // Audit log: append-only insert of new entries in chronological order

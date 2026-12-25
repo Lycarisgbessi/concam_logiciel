@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, Megaphone, Newspaper, Plus, TrendingUp } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { CarteResponsable } from './CarteResponsable';
+import { SitesWebStats } from './SitesWebStats';
 import { formatGNF } from '../utils/businessRules';
 import type { MediaParution } from '../types/concam';
 
@@ -33,8 +34,8 @@ const NEXT_STATUT: Partial<Record<MediaParution['statut'], MediaParution['statut
 };
 
 export const MediaModule: React.FC = () => {
-  const { currentUser, clients, parutions, mediaVentes, caisse, uniteProjets, addMediaParution, advanceMediaParution, addMediaVente, addCaisseMouvement, addUniteProjet, updateUniteProjet } = useAppState();
-  const [tab, setTab] = useState<'parutions' | 'ventes' | 'caisse' | 'projets'>('parutions');
+  const { currentUser, clients, parutions, mediaVentes, caisse, uniteProjets, siteStats, commandesWeb, authToken, addMediaParution, advanceMediaParution, addMediaVente, addCaisseMouvement, addUniteProjet, updateUniteProjet, ingesterStats, convertirCommandeWeb, archiverCommandeWeb } = useAppState();
+  const [tab, setTab] = useState<'sites' | 'parutions' | 'ventes' | 'web' | 'caisse' | 'projets'>('sites');
 
   const caisseMed = caisse.filter((c) => c.unite === 'media');
   const solde = caisseMed.filter((c) => c.type === 'Entrée').reduce((s, c) => s + c.montant, 0) - caisseMed.filter((c) => c.type === 'Sortie').reduce((s, c) => s + c.montant, 0);
@@ -79,10 +80,14 @@ export const MediaModule: React.FC = () => {
       </div>
 
       <div className="flex gap-2 overflow-x-auto">
-        {([['parutions', 'Parutions & espaces'], ['ventes', 'Ventes magazine'], ['caisse', 'Caisse unité'], ['projets', 'Projets unité']] as const).map(([id, label]) => (
+        {([['sites', '🌐 Sites web & visites'], ['parutions', 'Parutions & espaces'], ['ventes', 'Ventes magazine'], ['web', 'Commandes web'], ['caisse', 'Caisse unité'], ['projets', 'Projets unité']] as const).map(([id, label]) => (
           <button key={id} type="button" onClick={() => setTab(id)} className={`px-3.5 py-2 text-xs font-semibold rounded-lg border ${tab === id ? 'concam-red-gradient text-white border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{label}</button>
         ))}
       </div>
+
+      {tab === 'sites' && (
+        <SitesWebStats siteStats={siteStats} authToken={authToken} peutSaisir={['directrice', 'administrateur', 'resp_media'].includes(currentUser.role)} onSaisir={ingesterStats} />
+      )}
 
       {tab === 'parutions' && (
         <div className="space-y-4">
@@ -190,6 +195,69 @@ export const MediaModule: React.FC = () => {
                     <td className="px-4 text-slate-500">{c.date}</td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ COMMANDES WEB (reçues des sites) ═══ */}
+      {tab === 'web' && (
+        <div className="space-y-4">
+          <div className="bg-concam-sky/10 border border-concam-sky/30 rounded-xl p-4 text-xs text-slate-700">
+            Les commandes passées sur <strong>reussitemagazine.info</strong>, <strong>infopro.net</strong> et les autres sites du groupe arrivent ici automatiquement. Convertissez-les en commandes officielles pour activer le chemin unique (jalons + facture pro forma automatique).
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr><th className="text-left px-4 py-2.5">Reçu le</th><th className="text-left">Site</th><th className="text-left">Service</th><th className="text-left">Client</th><th className="text-left">Contact</th><th className="text-right">Montant</th><th className="text-left">Statut</th><th className="text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {commandesWeb.length === 0 && (
+                  <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">Aucune commande web — elles apparaîtront ici dès qu'un site transmettra une commande via l'API d'ingestion.</td></tr>
+                )}
+                {commandesWeb.map((c) => {
+                  const convertie = c.statut === 'CONVERTIE';
+                  return (
+                    <tr key={c.id} className={c.statut === 'NOUVELLE' ? 'bg-concam-sky/5' : ''}>
+                      <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{c.recuLe}</td>
+                      <td className="px-4 text-slate-700">{c.site === 'reussite' ? 'Réussite Mag.' : c.site === 'infopro' ? 'Info Pro' : c.site}</td>
+                      <td className="px-4 font-medium text-slate-800">{c.service}</td>
+                      <td className="px-4 text-slate-700">
+                        {c.clientNom}
+                        {c.clientTel && <span className="block text-[10px] text-slate-400">{c.clientTel}</span>}
+                      </td>
+                      <td className="px-4 text-slate-500">{c.clientEmail || '—'}</td>
+                      <td className="px-4 text-right font-mono-num font-semibold">{formatGNF(c.montant)}</td>
+                      <td className="px-4">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${c.statut === 'NOUVELLE' ? 'bg-sky-50 text-sky-700' : c.statut === 'CONVERTIE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{c.statut}</span>
+                      </td>
+                      <td className="px-4 text-right space-x-1.5 whitespace-nowrap">
+                        {c.statut === 'NOUVELLE' && (
+                          <button
+                            type="button"
+                            title="Convertir en commande officielle (chemin unique)"
+                            onClick={() => convertirCommandeWeb(c.id, 'SRV-07')}
+                            className="px-2 py-1 text-[11px] font-semibold rounded-lg concam-red-gradient text-white hover:brightness-110"
+                          >
+                            Convertir
+                          </button>
+                        )}
+                        {c.commandeId && <span className="font-mono-num text-[11px] text-concam-navy font-semibold">{c.commandeId}</span>}
+                        {c.statut !== 'ARCHIVÉE' && (
+                          <button
+                            type="button"
+                            title="Archiver sans conversion"
+                            onClick={() => archiverCommandeWeb(c.id)}
+                            className="px-2 py-1 text-[11px] rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"
+                          >
+                            Archiver
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

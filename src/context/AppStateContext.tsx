@@ -41,6 +41,8 @@ import type {
   UserAccount,
   UserRole,
   VlxTransaction,
+  SiteStatistique,
+  CommandeWeb,
 } from '../types/concam';
 import { INITIAL_USERS } from '../data/seedData';
 import { getAccessibleModulesForRole } from '../utils/businessRules';
@@ -155,6 +157,14 @@ interface AppContextValue {
   transactions: VlxTransaction[];
   uniteProjets: UniteProjet[];
   messages: MessageInterne[];
+  /** Sites web média : stats de visites + commandes en ligne (unité Média). */
+  siteStats: SiteStatistique[];
+  commandesWeb: CommandeWeb[];
+
+  // Mutations sites web média
+  ingesterStats: (payload: { site: string; visites: number; visiteurs?: number; pagesVues?: number; date?: string; heurePointe?: string }) => void;
+  convertirCommandeWeb: (commandeWebId: string, serviceId?: string, delaiSouhaite?: string) => void;
+  archiverCommandeWeb: (commandeWebId: string) => void;
 
   // Mutations compartiments
   addCaisseMouvement: (payload: {
@@ -1024,6 +1034,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const sendMessage = (payload: Parameters<AppContextValue['sendMessage']>[0]) =>
     runAction<MessageInterne | undefined>('sendMessage', payload as Record<string, unknown>);
   const markMessageRead = (messageId: string) => runAction('markMessageRead', { messageId });
+  const ingesterStats = (payload: Parameters<AppContextValue['ingesterStats']>[0]) =>
+    runAction('ingestWebStats', payload as Record<string, unknown>);
+  const convertirCommandeWeb = (commandeWebId: string, serviceId?: string, delaiSouhaite?: string) =>
+    runAction('convertirCommandeWeb', { commandeWebId, serviceId, delaiSouhaite });
+  const archiverCommandeWeb = (commandeWebId: string) => runAction('archiverCommandeWeb', { commandeWebId });
 
   return (
     <AppStateContext.Provider
@@ -1102,6 +1117,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         transactions: snapshot.transactions,
         uniteProjets: snapshot.uniteProjets,
         messages: snapshot.messages,
+        siteStats: snapshot.siteStats,
+        commandesWeb: snapshot.commandesWeb,
         addCaisseMouvement,
         addMediaParution,
         advanceMediaParution,
@@ -1117,6 +1134,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateUniteProjet,
         sendMessage,
         markMessageRead,
+        ingesterStats,
+        convertirCommandeWeb,
+        archiverCommandeWeb,
         addClient,
         mergeClientDuplicate,
         updateProspectStatus,

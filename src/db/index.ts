@@ -537,6 +537,32 @@ CREATE TABLE IF NOT EXISTS messages (
   date TEXT NOT NULL,
   lus_par JSONB NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS site_stats (
+  id TEXT PRIMARY KEY,
+  site TEXT NOT NULL,
+  date TEXT NOT NULL,
+  visites INTEGER NOT NULL DEFAULT 0,
+  visiteurs INTEGER NOT NULL DEFAULT 0,
+  pages_vues INTEGER NOT NULL DEFAULT 0,
+  heure_pointe TEXT,
+  mis_a_jour TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS commandes_web (
+  id TEXT PRIMARY KEY,
+  site TEXT NOT NULL,
+  service TEXT NOT NULL,
+  client_nom TEXT NOT NULL,
+  client_email TEXT,
+  client_tel TEXT,
+  montant BIGINT NOT NULL DEFAULT 0,
+  details TEXT,
+  statut TEXT NOT NULL,
+  commande_id TEXT,
+  recu_le TEXT NOT NULL,
+  lu BOOLEAN NOT NULL DEFAULT FALSE
+);
 `;
 
 export async function ensurePostgresSchema(): Promise<void> {

@@ -8,7 +8,12 @@ import {
   type AuthenticatedRequest,
 } from './auth.ts';
 import { storage } from './storage.ts';
-import { isDatabaseConfigured } from '../db/index.ts';
+import { isDatabaseConfigured, getDb } from '../db/index.ts';
+import { systemSettingsTable } from '../db/schema.ts';
+import { eq } from 'drizzle-orm';
+import { SITES_MEDIA, nomSite } from '../config/sitesMedia.ts';
+import { PDFParse } from 'pdf-parse';
+import type { UniteId, UserAccount } from '../types/concam.ts';
 import {
   getSmtpConfig,
   saveSmtpConfig,
@@ -97,6 +102,10 @@ const VALID_ACTIONS = new Set<string>([
   'sendMessage',
   'markMessageRead',
   'sendDocumentByEmail',
+  'convertirCommandeWeb',
+  'archiverCommandeWeb',
+  'ingestWebStats',
+  'receiveWebOrder',
   'markAllNotificationsRead',
   'markNotificationRead',
   'resetAllData',
@@ -532,11 +541,14 @@ export function createApiRouter() {
       }
       let texte = '';
       if (/\.pdf$/i.test(filename)) {
-        // Import direct du moteur interne (évite le mode debug auto-exécutable de pdf-parse)
-        const modPdf: any = await import('pdf-parse/lib/pdf-parse.js');
-        const pdfParse = (modPdf.default ?? modPdf) as (b: Buffer) => Promise<{ text: string }>;
-        const parsed = await pdfParse(buf);
-        texte = parsed.text || '';
+        // Extraction du texte via le moteur pdf-parse (wrapper pdfjs-dist legacy, compatible Node).
+        const parser = new PDFParse({ data: new Uint8Array(buf) });
+        try {
+          const result = await parser.getText();
+          texte = result.text || '';
+        } finally {
+          await parser.destroy().catch(() => undefined);
+        }
       } else if (/\.(txt|csv|md)$/i.test(filename)) {
         texte = buf.toString('utf8');
       } else {
@@ -575,6 +587,116 @@ export function createApiRouter() {
       });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || 'Erreur lors de la lecture du bon de commande.' });
+    }
+  });
+
+  // ══════════ INGESTION SITES WEB (auth x-api-key, sans session utilisateur) ══════════
+
+  const lireCleWeb = async (): Promise<string> => {
+    const db = getDb();
+    if (!db) return '';
+    const rows = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, 'web_ingestion_key')).limit(1);
+    const val = rows[0]?.valueJson as string | undefined;
+    if (val) return val;
+    // Génère la clé au premier besoin
+    const { randomBytes } = await import('node:crypto');
+    const key = randomBytes(24).toString('hex');
+    await db.insert(systemSettingsTable).values({ key: 'web_ingestion_key', valueJson: key }).onConflictDoUpdate({ target: systemSettingsTable.key, set: { valueJson: key, updatedAt: new Date() } });
+    return key;
+  };
+
+  const acteurWeb = (site: string): UserAccount => ({
+    id: 'SYS-WEB',
+    nom: `Portail ${nomSite(site)}`,
+    email: 'web-ingest@concam.gn',
+    role: 'resp_media',
+    roleLabel: 'Intégration site web',
+    unite: 'media',
+    actif: true,
+    mfaActive: false,
+    derniereConnexion: '-',
+    appareil: 'API ingestion',
+    initials: 'PW',
+  });
+
+  const verifierCleIngestion = async (reqCookies: any): Promise<{ ok: boolean; site?: string; error?: string }> => {
+    const keyEnv = process.env.WEB_INGESTION_KEY?.trim();
+    const keyAttendue = keyEnv || (await lireCleWeb());
+    const fournie = String(reqCookies.headers['x-api-key'] || '').trim();
+    if (!keyAttendue) return { ok: false, error: 'Clé d\'ingestion non initialisée.' };
+    if (!fournie || fournie !== keyAttendue) return { ok: false, error: 'Clé d\'ingestion invalide (header x-api-key).' };
+    return { ok: true };
+  };
+
+  router.post('/ingest/stats', async (req, res) => {
+    const verif = await verifierCleIngestion(req);
+    if (!verif.ok) {
+      res.status(401).json({ error: verif.error });
+      return;
+    }
+    const site = String(req.body?.site || '');
+    if (!SITES_MEDIA.some((s) => s.id === site)) {
+      res.status(400).json({ error: `Site inconnu : ${site}. Sites valides : ${SITES_MEDIA.map((s) => s.id).join(', ')}.` });
+      return;
+    }
+    try {
+      const outcome = await storage.runAction(acteurWeb(site), 'ingestWebStats', req.body || {});
+      if (outcome.rejected) {
+        res.status(400).json({ error: outcome.errorMessage });
+        return;
+      }
+      res.json({ ok: true, message: `Statistiques ${nomSite(site)} enregistrées.` });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur d\'ingestion.' });
+    }
+  });
+
+  router.post('/ingest/orders', async (req, res) => {
+    const verif = await verifierCleIngestion(req);
+    if (!verif.ok) {
+      res.status(401).json({ error: verif.error });
+      return;
+    }
+    const site = String(req.body?.site || '');
+    if (!SITES_MEDIA.some((s) => s.id === site)) {
+      res.status(400).json({ error: `Site inconnu : ${site}.` });
+      return;
+    }
+    try {
+      const outcome = await storage.runAction(acteurWeb(site), 'receiveWebOrder', req.body || {});
+      if (outcome.rejected) {
+        res.status(400).json({ error: outcome.errorMessage });
+        return;
+      }
+      res.json({ ok: true, commandeWebId: (outcome.result as any)?.id, message: `Commande web transmise à l'unité Média-Presse.` });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur d\'ingestion.' });
+    }
+  });
+
+  // Gestion de la clé d'ingestion (Direction/Admin uniquement)
+  router.get('/settings/web-key', requireAuth, async (req: AuthenticatedRequest, res) => {
+    if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
+      res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
+      return;
+    }
+    const key = await lireCleWeb();
+    res.json({ key });
+  });
+
+  router.post('/settings/web-key/regenerate', requireAuth, async (req: AuthenticatedRequest, res) => {
+    if (req.effectiveUser!.role !== 'directrice' && req.effectiveUser!.role !== 'administrateur') {
+      res.status(403).json({ error: 'Réservé à la Direction et à l\'Administrateur.' });
+      return;
+    }
+    try {
+      const { randomBytes } = await import('node:crypto');
+      const db = getDb()!;
+      const key = randomBytes(24).toString('hex');
+      await db.insert(systemSettingsTable).values({ key: 'web_ingestion_key', valueJson: key }).onConflictDoUpdate({ target: systemSettingsTable.key, set: { valueJson: key, updatedAt: new Date() } });
+      res.json({ ok: true, key });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Erreur de régénération de la clé.' });
     }
   });
 

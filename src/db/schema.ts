@@ -390,6 +390,32 @@ export const messagesTable = pgTable('messages', {
   lusPar: jsonb('lus_par').$type<string[]>().notNull(),
 });
 
+export const siteStatsTable = pgTable('site_stats', {
+  id: text('id').primaryKey(),
+  site: text('site').notNull(),
+  date: text('date').notNull(),
+  visites: integer('visites').notNull().default(0),
+  visiteurs: integer('visiteurs').notNull().default(0),
+  pagesVues: integer('pages_vues').notNull().default(0),
+  heurePointe: text('heure_pointe'),
+  misAJour: text('mis_a_jour').notNull(),
+});
+
+export const commandesWebTable = pgTable('commandes_web', {
+  id: text('id').primaryKey(),
+  site: text('site').notNull(),
+  service: text('service').notNull(),
+  clientNom: text('client_nom').notNull(),
+  clientEmail: text('client_email'),
+  clientTel: text('client_tel'),
+  montant: bigint('montant', { mode: 'number' }).notNull().default(0),
+  details: text('details'),
+  statut: text('statut').notNull(),
+  commandeId: text('commande_id'),
+  recuLe: text('recu_le').notNull(),
+  lu: boolean('lu').notNull().default(false),
+});
+
 export const employeesTable = pgTable('employees', {
   id: text('id').primaryKey(),
   codeDrive: text('code_drive').notNull().unique(),
