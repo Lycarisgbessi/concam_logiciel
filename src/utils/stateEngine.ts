@@ -315,7 +315,7 @@ const ACTION_ROLE_MATRIX: Record<AppActionName, UserRole[]> = {
   updateProspectStatus: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
   logClientRelance: ['directrice', 'administrateur', 'assistante', 'commercial', 'resp_agence'],
 
-  createOrder: ['directrice', 'assistante', 'commercial', 'resp_agence'],
+  createOrder: ['directrice', 'assistante', 'commercial', 'resp_agence', 'resp_media'],
   assignOrderExecution: ['directrice', 'administrateur', 'chef_pole'],
   validateJalon: ['directrice', 'assistante', 'commercial', 'comptabilite', 'chef_pole', 'resp_agence'],
   launchExecution: ['directrice', 'chef_pole'],
