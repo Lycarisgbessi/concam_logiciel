@@ -401,6 +401,13 @@ export function filterOrdersByRLS(orders: Order[], user: UserAccount): Order[] {
         (!o.executantAssigne || o.executantAssigne === user.nom || o.statut === 'PRÊTE À EXÉCUTER' || o.statut === 'EN EXÉCUTION')
     );
   }
+  // Responsables d'unités : leurs commandes de compartiment, montants complets
+  if (user.role === 'resp_media') {
+    return orders.filter((o) => ['presse', 'magazine', 'web'].includes(o.poleId));
+  }
+  if (user.role === 'resp_agence') {
+    return orders.filter((o) => ['strategie_commercial', 'evenementiel'].includes(o.poleId));
+  }
   return [];
 }
 
