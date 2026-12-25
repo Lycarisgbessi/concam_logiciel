@@ -359,11 +359,12 @@ export function getAccessibleModulesForRole(role: UserRole, unite?: string): Mod
     case 'executant':
       return ['dashboard', 'commandes', 'production', 'messagerie'];
     case 'resp_media':
-      return ['dashboard', 'media', 'performance', 'messagerie'];
+      // L'unité Média suit les commandes web converties via le chemin unique
+      return ['dashboard', 'commandes', 'media', 'performance', 'messagerie'];
     case 'resp_nettoyage':
-      return ['dashboard', 'nettoyage', 'performance', 'messagerie'];
+      return ['dashboard', 'commandes', 'nettoyage', 'performance', 'messagerie'];
     case 'resp_vente':
-      return ['dashboard', 'vente_location', 'performance', 'messagerie'];
+      return ['dashboard', 'commandes', 'vente_location', 'performance', 'messagerie'];
     case 'operateur': {
       const uniteModule: ModuleId =
         unite === 'media' ? 'media' : unite === 'nettoyage' ? 'nettoyage' : unite === 'vente_location' ? 'vente_location' : 'production';
