@@ -12,7 +12,6 @@ import { isDatabaseConfigured, getDb } from '../db/index.ts';
 import { systemSettingsTable } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { SITES_MEDIA, nomSite } from '../config/sitesMedia.ts';
-import { PDFParse } from 'pdf-parse';
 import type { UniteId, UserAccount } from '../types/concam.ts';
 import {
   getSmtpConfig,
@@ -541,8 +540,10 @@ export function createApiRouter() {
       }
       let texte = '';
       if (/\.pdf$/i.test(filename)) {
-        // Extraction du texte via le moteur pdf-parse (wrapper pdfjs-dist legacy, compatible Node).
-        const parser = new PDFParse({ data: new Uint8Array(buf) });
+        // Import paresseux : le moteur (pdfjs-dist legacy) n'est chargé que sur cette route.
+        const modPdf: any = await import('pdf-parse');
+        const PDFParseCtor = modPdf.PDFParse ?? modPdf.default;
+        const parser = new PDFParseCtor({ data: new Uint8Array(buf) });
         try {
           const result = await parser.getText();
           texte = result.text || '';
