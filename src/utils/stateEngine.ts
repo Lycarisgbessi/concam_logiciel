@@ -3479,11 +3479,12 @@ export function executeAppAction(
         return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
       }
       const commandeId = (resOrder.result as any).id as string;
-      const commandesWeb = state.commandesWeb.map((c) =>
+      // Applique la conversion SUR l'état issu de la création interne (sinon écrasement perdu).
+      const commandesWeb = resOrder.nextState.commandesWeb.map((c) =>
         c.id === commandeWebId ? { ...c, statut: 'CONVERTIE' as const, commandeId } : c
       );
       const next = withAudit(
-        resOrder.nextState,
+        { ...resOrder.nextState, commandesWeb },
         'WEB_ORDER_CONVERTIE',
         commandeId,
         `Le ${today}, ${actor.nom} a converti la commande web ${target.service} (${target.clientNom}) en commande officielle ${commandeId}.`,
