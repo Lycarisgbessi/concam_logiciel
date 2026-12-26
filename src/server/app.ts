@@ -620,12 +620,13 @@ export function createApiRouter() {
     initials: 'PW',
   });
 
-  const verifierCleIngestion = async (reqCookies: any): Promise<{ ok: boolean; site?: string; error?: string }> => {
+  const verifierCleIngestion = async (req: any): Promise<{ ok: boolean; site?: string; error?: string }> => {
     const keyEnv = process.env.WEB_INGESTION_KEY?.trim();
     const keyAttendue = keyEnv || (await lireCleWeb());
-    const fournie = String(reqCookies.headers['x-api-key'] || '').trim();
+    // La clé peut venir du header (serveurs) ou du query param ?key= (balises beacon no-cors des sites statiques)
+    const fournie = String(req.headers['x-api-key'] || req.query.key || '').trim();
     if (!keyAttendue) return { ok: false, error: 'Clé d\'ingestion non initialisée.' };
-    if (!fournie || fournie !== keyAttendue) return { ok: false, error: 'Clé d\'ingestion invalide (header x-api-key).' };
+    if (!fournie || fournie !== keyAttendue) return { ok: false, error: 'Clé d\'ingestion invalide (header x-api-key ou ?key=).' };
     return { ok: true };
   };
 
@@ -707,7 +708,8 @@ export function createApiRouter() {
 export function createExpressApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '5mb' }));
+  // text/plain accepté : permet aux balises beacon no-cors des sites statiques d'envoyer du JSON
+  app.use(express.json({ limit: '5mb', type: ['application/json', 'text/plain'] }));
   app.use('/api', createApiRouter());
   return app;
 }
