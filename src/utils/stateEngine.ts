@@ -3350,13 +3350,19 @@ export function executeAppAction(
       const visites = Math.max(0, Math.round(Number(payload?.visites) || 0));
       const visiteurs = Math.max(0, Math.round(Number(payload?.visiteurs) || 0));
       const pagesVues = Math.max(0, Math.round(Number(payload?.pagesVues) || 0));
+      // mode 'delta' (ponts des sites) : les compteurs s'ADDITIONNENT au total du
+      // jour au lieu de le remplacer — indispensable sur Vercel serverless où les
+      // ponts transmettent par lots successifs (chaque lot est un delta).
+      const modeDelta = payload?.mode === 'delta';
       if (visites <= 0 && visiteurs <= 0 && pagesVues <= 0) {
         const errorMessage = 'Statistiques vides : au moins un compteur doit être renseigné.';
         return { nextState: state, result: { ok: false, error: errorMessage }, toast: { text: errorMessage, type: 'error' }, rejected: true, errorMessage };
       }
       const existante = state.siteStats.find((s) => s.site === site && s.date === dateISO);
       const ligne: SiteStatistique = existante
-        ? { ...existante, visites, visiteursUniques: visiteurs, pagesVues, heurePointe: payload.heurePointe || existante.heurePointe, misAJour: nowStr }
+        ? modeDelta
+          ? { ...existante, visites: existante.visites + visites, visiteursUniques: existante.visiteursUniques + visiteurs, pagesVues: existante.pagesVues + pagesVues, heurePointe: payload.heurePointe || existante.heurePointe, misAJour: nowStr }
+          : { ...existante, visites, visiteursUniques: visiteurs, pagesVues, heurePointe: payload.heurePointe || existante.heurePointe, misAJour: nowStr }
         : {
             id: `WST-${ts}-${Math.floor(Math.random() * 900000) + 100000}`,
             site,
