@@ -96,9 +96,33 @@
 .concam-card {
   background-color: #ffffff;
   border: 1px solid rgb(3 58 95 / 0.1);
-  border-radius: 0.9rem;
-  box-shadow: 0 1px 2px rgb(2 44 76 / 0.05), 0 8px 24px -12px rgb(2 44 76 / 0.18);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(2 44 76 / 0.05), 0 6px 18px -10px rgb(2 44 76 / 0.16);
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   DENSITÉ D'INTERFACE — gestion fine de l'espace
+   Les espacements « larges » (p-5/p-6, gap-4+, space-y-4+) sont
+   resserrés une fois pour toutes ici, sans toucher aux 28 modules.
+   Limité au contenu principal (main) : la sidebar et les overlays
+   gardent leurs espacements d'origine.
+   ══════════════════════════════════════════════════════════════════ */
+main [class~='p-5'] { padding: 0.875rem; }
+main [class~='p-6'] { padding: 1rem; }
+main [class~='px-5'] { padding-left: 0.875rem; padding-right: 0.875rem; }
+main [class~='py-5'] { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+main [class~='gap-4'] { gap: 0.75rem; }
+main [class~='gap-5'] { gap: 0.875rem; }
+main [class~='gap-6'] { gap: 1rem; }
+main [class~='space-y-4'] > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+main [class~='space-y-5'] > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem; }
+main [class~='space-y-6'] > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+/* Titres de cartes/sections : un cran plus fins */
+main [class~='text-lg'][class~='font-bold'] { font-size: 0.9375rem; line-height: 1.35; }
+main [class~='text-xl'][class~='font-bold'] { font-size: 1.0625rem; line-height: 1.3; }
+main [class~='text-xl'][class~='font-extrabold'] { font-size: 1.0625rem; line-height: 1.3; }
+main [class~='text-2xl'][class~='font-bold'] { font-size: 1.125rem; line-height: 1.3; }
+main [class~='text-2xl'][class~='font-extrabold'] { font-size: 1.125rem; line-height: 1.3; }
 
 /* Anneau de focus unifié aux couleurs CONCAM */
 .concam-focus:focus {

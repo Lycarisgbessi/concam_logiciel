@@ -18,6 +18,8 @@ import {
   Menu,
   Newspaper,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Settings,
@@ -117,6 +119,15 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
   } = useAppState();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try { return window.localStorage.getItem('concam-sidebar-collapse') === '1'; } catch { return false; }
+  });
+  const toggleSidebar = () => {
+    setSidebarCollapsed((v) => {
+      try { window.localStorage.setItem('concam-sidebar-collapse', v ? '0' : '1'); } catch { /* stockage indisponible */ }
+      return !v;
+    });
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -254,53 +265,62 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
 
       {/* Left Sidebar Navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 concam-navy-gradient text-slate-100 flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 concam-navy-gradient text-slate-100 flex flex-col transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+          sidebarCollapsed ? 'lg:w-[60px]' : 'lg:w-60'
+        } w-64 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Bande multicolore officielle CONCAM (barres de services du poster) */}
-        <div className="concam-brand-bar h-1.5 shrink-0" aria-hidden="true" />
+        <div className="concam-brand-bar h-1 shrink-0" aria-hidden="true" />
 
         {/* Brand Header */}
-        <div className="h-[58px] px-4 flex items-center justify-between border-b border-white/10 shrink-0">
+        <div className={`h-[52px] border-b border-white/10 shrink-0 flex items-center justify-between px-3 ${sidebarCollapsed ? 'lg:px-2' : 'lg:px-3'}`}>
           <button
             type="button"
             onClick={() => handleNavigateModule('dashboard')}
-            className="flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-concam-sky rounded"
+            title="Tableau de bord"
+            className={`flex items-center text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-concam-sky rounded ${sidebarCollapsed ? 'lg:mx-auto' : 'gap-2'}`}
           >
             <img
               src="/assets/brand/logo-concam.jpg"
               alt="Logo CONCAM"
-              className="w-9 h-9 rounded-lg ring-1 ring-white/25 shadow-md shrink-0"
+              className="w-8 h-8 rounded-lg ring-1 ring-white/25 shadow-md shrink-0"
             />
-            <div>
-              <span className="font-display font-extrabold text-base tracking-tight text-white block leading-tight">
+            <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
+              <span className="font-display font-extrabold text-[15px] tracking-tight text-white block leading-tight">
                 CONCAM <span className="text-concam-coral">Gestion</span>
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-concam-cream/60 block leading-tight mt-0.5">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-concam-cream/60 block leading-tight mt-px">
                 Communication &amp; Press
               </span>
             </div>
           </button>
-          <button
-            type="button"
-            className="lg:hidden p-1.5 rounded text-slate-300 hover:text-white"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Fermer le menu"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className="lg:hidden p-1.5 rounded text-slate-300 hover:text-white"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Fermer le menu"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Navigation segmentée par compartiment */}
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-3" aria-label="Modules principaux">
+        <nav className={`flex-1 overflow-y-auto py-2.5 space-y-2.5 ${sidebarCollapsed ? 'lg:px-2 px-3' : 'px-2.5'}`} aria-label="Modules principaux">
           {NAV_GROUPS.map((group) => {
             const items = MODULE_NAV.filter((item) => item.groupe === group.id && accessibleModules.includes(item.id));
             if (items.length === 0) return null;
             return (
               <div key={group.id}>
-                <p className="px-2 pb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-concam-cream/45">{group.label}</p>
-                <div className="space-y-1">
+                {sidebarCollapsed ? (
+                  <div className="hidden lg:block mx-auto w-6 border-t border-white/12 my-1.5" aria-hidden="true" />
+                ) : (
+                  <p className="px-2 pb-1 text-[9px] font-bold uppercase tracking-[0.18em] text-concam-cream/45">{group.label}</p>
+                )}
+                <div className="space-y-0.5">
                   {items.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeModule === item.id;
@@ -310,7 +330,10 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
                         key={item.id}
                         type="button"
                         onClick={() => handleNavigateModule(item.id)}
-                        className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left font-medium transition-colors whitespace-nowrap ${
+                        title={item.label}
+                        className={`relative w-full flex items-center rounded-lg text-left font-medium transition-colors whitespace-nowrap ${
+                          sidebarCollapsed ? 'lg:justify-center lg:px-0 lg:py-2 px-3 py-2 gap-3' : 'gap-2.5 px-2.5 py-[7px]'
+                        } ${
                           isActive
                             ? 'bg-white/12 text-white border border-white/15'
                             : 'text-slate-300 hover:bg-white/6 hover:text-white border border-transparent'
@@ -318,7 +341,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
                       >
                         <span
                           aria-hidden="true"
-                          className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full transition-opacity ${
+                          className={`absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full transition-opacity ${
                             isActive ? 'opacity-100' : 'opacity-0'
                           }`}
                           style={{ backgroundColor: accent }}
@@ -326,7 +349,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
                         <span className="shrink-0 flex" style={isActive ? { color: accent } : undefined}>
                           <Icon className={`w-4 h-4 ${isActive ? '' : 'text-slate-400'}`} />
                         </span>
-                        <span className="truncate">{item.label}</span>
+                        <span className={`truncate text-[13px] ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
                       </button>
                     );
                   })}
@@ -337,27 +360,30 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
         </nav>
 
         {/* Active Profile & RBAC Switcher */}
-        <div className="p-3.5 border-t border-white/10 bg-concam-navy-ink/70 space-y-2.5 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full concam-red-gradient border border-white/25 flex items-center justify-center text-xs font-semibold text-white shrink-0">
+        <div className={`border-t border-white/10 bg-concam-navy-ink/70 shrink-0 ${sidebarCollapsed ? 'lg:px-2 lg:py-2.5 p-3.5 space-y-2.5' : 'p-3 space-y-2'}`}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'lg:justify-center' : 'gap-2'}`}>
+            <div
+              className="w-8 h-8 rounded-full concam-red-gradient border border-white/25 flex items-center justify-center text-[11px] font-semibold text-white shrink-0"
+              title={sidebarCollapsed ? `${currentUser.nom} — ${currentUser.roleLabel}` : undefined}
+            >
               {currentUser.initials}
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-white truncate">{currentUser.nom}</p>
-              <p className="text-[11px] text-slate-300 truncate">{currentUser.roleLabel}</p>
+            <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <p className="text-[11px] font-semibold text-white truncate leading-tight">{currentUser.nom}</p>
+              <p className="text-[10px] text-slate-300 truncate leading-tight">{currentUser.roleLabel}</p>
             </div>
           </div>
 
           {(authUser?.role === 'directrice' || authUser?.role === 'administrateur') && (
-            <div>
-              <label htmlFor="rbac-profile-select" className="block text-[11px] text-slate-300 mb-1">
+            <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
+              <label htmlFor="rbac-profile-select" className="block text-[10px] text-slate-300 mb-1">
                 Changer de profil (RBAC)
               </label>
               <select
                 id="rbac-profile-select"
                 value={currentUser.role}
                 onChange={(e) => switchUserRole(e.target.value as UserRole)}
-                className="w-full bg-concam-navy-deep/80 border border-white/15 text-white text-xs rounded-md px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-concam-sky"
+                className="w-full bg-concam-navy-deep/80 border border-white/15 text-white text-[11px] rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-concam-sky"
               >
                 {ROLE_OPTIONS.map((opt) => (
                   <option key={opt.role} value={opt.role}>
@@ -371,10 +397,13 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
           <button
             type="button"
             onClick={logout}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md border border-white/15 text-xs font-medium text-slate-200 hover:bg-concam-red hover:border-concam-red hover:text-white transition-colors"
+            title="Déconnexion"
+            className={`inline-flex items-center justify-center rounded-md border border-white/15 text-xs font-medium text-slate-200 hover:bg-concam-red hover:border-concam-red hover:text-white transition-colors ${
+              sidebarCollapsed ? 'lg:w-8 lg:h-8 lg:p-0 w-full px-2.5 py-1.5 gap-1.5' : 'w-full px-2.5 py-1.5 gap-1.5'
+            }`}
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Déconnexion</span>
+            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Déconnexion</span>
           </button>
         </div>
       </aside>
@@ -382,9 +411,18 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="h-[52px] bg-white border-b border-slate-200 px-3 lg:px-4 flex items-center justify-between gap-3 sticky top-0 z-30">
           {/* Zone 1: Menu toggle & Breadcrumb */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="hidden lg:inline-flex p-1.5 -ml-1 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-concam-navy transition-colors"
+              aria-label={sidebarCollapsed ? 'Déplier le menu' : 'Replier le menu'}
+              title={sidebarCollapsed ? 'Déplier le menu' : 'Replier le menu'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -692,7 +730,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-3.5 lg:p-5 max-w-[1440px] w-full mx-auto">
           <WorkflowAssistantBanner />
           {children}
         </main>
