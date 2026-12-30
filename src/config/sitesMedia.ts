@@ -9,7 +9,7 @@ import type { SiteMedia } from '../types/concam';
 export const SITES_MEDIA: SiteMedia[] = [
   { id: 'reussite', nom: 'Réussite Magazine', url: 'www.reussitemagazine.info' },
   { id: 'infopro', nom: 'Info Pro', url: 'www.infospro.net' },
-  { id: 'concam2', nom: 'Site CONCAM 2 (agence)', url: 'site-concam-new.vercel.app' },
+  { id: 'concam2', nom: 'Site CONCAM 2 (agence)', url: 'site-concam-new-nine.vercel.app' },
 ];
 
 export function getSiteMedia(siteId: string): SiteMedia | undefined {
